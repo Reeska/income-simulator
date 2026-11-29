@@ -383,7 +383,11 @@ export default function Simulator() {
 
         .page { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
 
-        .inputs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+        .inputs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
+        .inputs-col { display: flex; flex-direction: column; gap: 1.5rem; }
+        .group-note { font-size: 0.75rem; color: #64748b; margin: -0.6rem 0 1.1rem; }
+        .card-societe { border-color: #c9a96e30; }
+        .societe-sep { border-top: 1px solid #21262d; margin: 1.1rem 0 0.25rem; }
         @media (max-width: 640px) { .inputs-row { grid-template-columns: 1fr; } }
 
         .card {
@@ -647,8 +651,9 @@ export default function Simulator() {
         <div className="page">
           {/* ── Inputs ── */}
           <div className="inputs-row">
-            <div className="card">
-              <div className="card-title">📊 Activité & rémunération</div>
+            <div className="inputs-col">
+              <div className="card">
+                <div className="card-title">📊 Activité</div>
               {/* TJM + jours */}
               <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"0.75rem" }}>
                 <div className="field">
@@ -678,6 +683,34 @@ export default function Simulator() {
                     onChange={e => { setCa(Number(e.target.value)); setParam("ca", Number(e.target.value)); setTjm(0); setJours(0); setParam("tjm",0); setParam("jours",0); }} />
                 </div>
               </div>
+              </div>
+
+              <div className="card">
+                <div className="card-title">👤 Situation personnelle</div>
+              <FIELD
+                label="Autres revenus du foyer"
+                hint="Salaires, revenus fonciers hors loyer bureau…"
+                value={autresRev}
+                onChange={update(setAutres, "autres")}
+              />
+              <div className="parts-field" style={{ marginTop: "0.75rem" }}>
+                <label>Nombre de parts fiscales</label>
+                <div className="parts-btns">
+                  {[1, 1.25, 1.5, 2, 2.5, 3].map(p => (
+                    <button
+                      key={p}
+                      className={`parts-btn${parts === p ? " active" : ""}`}
+                      onClick={() => { setParts(p); setParam("parts", p); }}
+                    >{p}</button>
+                  ))}
+                </div>
+              </div>
+              </div>
+            </div>
+
+            <div className="card card-societe">
+              <div className="card-title">🏢 Société — SASU & EURL</div>
+              <div className="group-note">Options sans effet sur la micro-entreprise.</div>
               <FIELD
                 label="Charges d'exploitation"
                 hint="Hors rémunération et loyer bureau — déductibles SASU & EURL"
@@ -725,28 +758,8 @@ export default function Simulator() {
                   Charge déductible pour la société · <strong>exonérée IR et cotisations</strong> pour le dirigeant (dans la limite du plafond).
                 </div>
               </div>
-            </div>
 
-            <div className="card">
-              <div className="card-title">👤 Situation personnelle</div>
-              <FIELD
-                label="Autres revenus du foyer"
-                hint="Salaires, revenus fonciers hors loyer bureau…"
-                value={autresRev}
-                onChange={update(setAutres, "autres")}
-              />
-              <div className="parts-field" style={{ marginTop: "0.75rem" }}>
-                <label>Nombre de parts fiscales</label>
-                <div className="parts-btns">
-                  {[1, 1.25, 1.5, 2, 2.5, 3].map(p => (
-                    <button
-                      key={p}
-                      className={`parts-btn${parts === p ? " active" : ""}`}
-                      onClick={() => { setParts(p); setParam("parts", p); }}
-                    >{p}</button>
-                  ))}
-                </div>
-              </div>
+              <div className="societe-sep" />
               <div className="parts-field" style={{ marginTop: "0.75rem" }}>
                 <label>Prélèvements sociaux sur BNC <span className="hint">SASU IR uniquement</span></label>
                 <div className="parts-btns">
