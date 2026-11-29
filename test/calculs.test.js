@@ -18,10 +18,11 @@ const SCENARIOS = {
     sasuPS0: [79730.66, 19269.35, 97800, 0.3], eurl: [61065.28, 10189.9, 67535.17, 0.3],
     micro: [69006.66, 10917.34, 69960, 0.3], sasuIS: [58511.8, 0, 5880, 0], bareme: [64565.38, 3072.83, 43811.6, 0.3],
   }],
+  // C1 : disponible et IR ne portent plus les 7 929,34 € dus sans l'activité
   "autres revenus 60 000 €": [{ autresRev: 60000 }, {
-    sasu: [42363.72, 40007.88, 155280, 0.41], sasuPS97: [50320.32, 40007.88, 155280, 0.41],
-    sasuPS0: [57958.92, 41041.08, 157800, 0.41], eurl: [42622.67, 28632.5, 127535.17, 0.41],
-    micro: [50297.32, 29626.68, 129960, 0.41], sasuIS: [48818.46, 9693.34, 65880, 0.3], bareme: [46565.38, 21072.83, 103811.6, 0.3],
+    sasu: [50293.07, 32078.53, 155280, 0.41], sasuPS97: [58249.67, 32078.53, 155280, 0.41],
+    sasuPS0: [65888.26, 33111.74, 157800, 0.41], eurl: [50552.01, 20703.15, 127535.17, 0.41],
+    micro: [58226.67, 21697.33, 129960, 0.41], sasuIS: [56747.81, 1764.0, 65880, 0.3], bareme: [54494.72, 13143.49, 103811.6, 0.3],
   }],
   "salaire brut 40 000 €": [{ salaireBrut: 40000 }, {
     sasu: [36658.25, 18513.35, 95280, 0.3], sasuPS97: [44614.86, 18513.35, 95280, 0.3],
@@ -139,5 +140,42 @@ describe("simulation", () => {
   it("net comparable : les charges sortent de la poche en micro", () => {
     expect(netComparable("micro", 1000, 300)).toBe(700);
     expect(netComparable("eurl", 1000, 300)).toBe(1000);
+  });
+});
+
+describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => {
+  const sans = simuler({ ...BASE, tauxPS: 0.186 });
+  const avec = simuler({ ...BASE, autresRev: 60000, tauxPS: 0.186 });
+  const REGIMES = ["sasu", "sasuPS0", "sasuPS186", "eurl", "micro", "sasuIS", "sasuIS_bareme"];
+
+  it.each(REGIMES)("%s : IR = IR(autres + activité) − IR(autres)", id => {
+    const r = avec[id];
+    expect(r.irSansActivite).toBeCloseTo(calcIR(60000, 1.5), 6);
+    expect(r.irFoyer).toBeCloseTo(calcIR(r.revenuFiscal, 1.5), 6);
+    expect(r.ir).toBeCloseTo(r.irFoyer - r.irSansActivite, 6);
+  });
+
+  it("sans activité, aucun impôt n'est imputé", () => {
+    const r = calcMicro(0, 60000, 1.5);
+    expect(r.ir).toBe(0);
+    expect(r.disponible).toBe(0);
+  });
+
+  it("les autres revenus ne coûtent plus que l'effet de tranche", () => {
+    const attendu = sans.sasu.disponible - avec.sasu.disponible;
+    expect(attendu).toBeCloseTo(avec.sasu.ir - sans.sasu.ir, 6);
+    expect(avec.sasu.disponible).toBeCloseTo(50293.06, 1);
+  });
+
+  it("sans autres revenus, IR imputé = IR du foyer", () => {
+    expect(sans.eurl.irSansActivite).toBe(0);
+    expect(sans.eurl.ir).toBe(sans.eurl.irFoyer);
+  });
+
+  it("le détail des tranches aboutit à l'IR imputé", () => {
+    const lignes = irTranches(95280, 1.5, 60000).slice(-3).map(l => [l.label, l.value.replace(/\s/g, " ")]);
+    expect(lignes.map(l => l[0])).toEqual(["IR du foyer", "IR sans l'activité", "IR dû à l'activité"]);
+    expect(lignes[1][1]).toBe("+ 7 929 €");
+    expect(irTranches(60000, 1.5).at(-1).label).toBe("Total IR");
   });
 });

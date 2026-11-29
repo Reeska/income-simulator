@@ -98,6 +98,17 @@ const DetailBlock = ({ id, open, onToggle, children }) => (
   </div>
 );
 
+// Ligne IR d'une carte ; avec d'autres revenus, montre le calcul différentiel
+const IrRows = ({ r, parts }) => (
+  <>
+    {r.irSansActivite > 0 && <>
+      <Row label="IR du foyer (autres revenus compris)" value={fmt(r.irFoyer)} sub />
+      <Row label="IR sans l'activité" value={`− ${fmt(r.irSansActivite)}`} sub />
+    </>}
+    <Row label={`${r.irSansActivite > 0 ? "IR dû à l'activité" : "IR"} (${parts} part${parts>1?"s":""})`} value={`− ${fmt(r.ir)}`} red />
+  </>
+);
+
 const NetBlock = ({ rows }) => (
   <div className="net-block">
     <div className="net-block-title">③ Net disponible</div>
@@ -353,6 +364,7 @@ export default function Simulator() {
           background: #1e3a5215; border: 1px solid #1e3a5230;
           border-radius: 8px; font-size: 0.7rem; color: #60a5fa80; line-height: 1.5;
         }
+        .ir-note { margin: 0; text-align: center; font-size: 0.78rem; color: #60a5fa; }
         .detail-block { margin-top: 0.75rem; }
         .detail-toggle {
           width: 100%; display: flex; justify-content: space-between; align-items: center;
@@ -570,6 +582,12 @@ export default function Simulator() {
             </div>
           </div>
 
+          {autresRev > 0 && (
+            <div className="info-note ir-note">
+              ℹ️ IR affiché = impôt <strong>dû à l'activité</strong> : IR avec autres revenus et activité, moins IR sur les seuls autres revenus ({fmt(autresRev)}). La TMI reste celle du foyer.
+            </div>
+          )}
+
           {/* ── Comparaison 3 colonnes ── */}
           {/* ── Toggle vue ── */}
           <div className="view-toggle">
@@ -654,10 +672,10 @@ export default function Simulator() {
                         { label: "Dividendes nets", value: fmt(sasuIS.dividendesNets), bold: true },
                       ]}>− {fmt(baremeGagne ? sasuIS_bareme.psDividendes : sasuIS.pfuDividendes)}</Tooltip></td>
                     </tr>
-                    <tr><td>Impôt sur le revenu (IR)</td>
+                    <tr><td>{autresRev > 0 ? "IR dû à l'activité" : "Impôt sur le revenu (IR)"}</td>
                       {cols.map(c => <td key={c.key} className="red">
                         {c.r.ir > 0
-                          ? <Tooltip lines={irTranches(c.r.revenuFiscal, parts)}>− {fmt(c.r.ir)}</Tooltip>
+                          ? <Tooltip lines={irTranches(c.r.revenuFiscal, parts, autresRev)}>− {fmt(c.r.ir)}</Tooltip>
                           : "—"}
                       </td>)}
                     </tr>
@@ -754,7 +772,7 @@ export default function Simulator() {
               </>}
               <Row label="Revenu fiscal de référence" value={fmt(sasu.revenuFiscal)} bold />
               <Row label={`Prélèvements sociaux (${(tauxPS*100).toFixed(1)}% BNC)`} value={`− ${fmt(sasu.ps)}`} red />
-              <Row label={`IR (${parts} part${parts>1?"s":""})`} value={`− ${fmt(sasu.ir)}`} red />
+              <IrRows r={sasu} parts={parts} />
               <Row label="TMI" value={pct(sasu.tmi)} />
               <SectionLbl mt="0.75rem">② Cotisations sociales (sur salaire brut {fmt(salaireBrut)})</SectionLbl>
               <Row label="Cotisations patronales (~45% du brut)" value={`− ${fmt(sasu.cotisPatronales)}`} />
@@ -768,7 +786,7 @@ export default function Simulator() {
               <NetBlock rows={[
                 { label: "Trésorerie avant impôts", value: fmt(sasu.tresoAvantIR) },
                 { label: `Prélèvements sociaux (${(tauxPS*100).toFixed(1)}% du BNC)`, value: `− ${fmt(sasu.ps)}`, red: true },
-                { label: "Impôt IR", value: `− ${fmt(sasu.ir)}`, red: true },
+                { label: autresRev > 0 ? "IR dû à l'activité" : "Impôt IR", value: `− ${fmt(sasu.ir)}`, red: true },
                 { label: "= Net disponible", value: fmt(sasu.disponible), total: true },
               ]} />
             </div>
@@ -807,14 +825,14 @@ export default function Simulator() {
                 <Row label="Abattement micro-foncier −30%" value={`− ${fmt(loyerAnnuel * 0.3)}`} sub />
               </>}
               <Row label="Revenu fiscal de référence" value={fmt(eurl.revenuFiscal)} bold />
-              <Row label={`IR (${parts} part${parts>1?"s":""})`} value={`− ${fmt(eurl.ir)}`} red />
+              <IrRows r={eurl} parts={parts} />
               <Row label="TMI" value={pct(eurl.tmi)} />
               </DetailBlock>
               <NetBlock rows={[
                 { label: "BNC net", value: fmt(eurl.bicNet) },
                 ...(loyerAnnuel > 0 ? [{ label: "Loyer reçu (trésorerie)", value: `+ ${fmt(loyerAnnuel)}`, blue: true }] : []),
                 ...(cesuAnnuel > 0 ? [{ label: "CESU reçus (exonérés)", value: `+ ${fmt(cesuAnnuel)}`, green: true }] : []),
-                { label: "Impôt IR", value: `− ${fmt(eurl.ir)}`, red: true },
+                { label: autresRev > 0 ? "IR dû à l'activité" : "Impôt IR", value: `− ${fmt(eurl.ir)}`, red: true },
                 { label: "= Net disponible", value: fmt(eurl.disponible), total: true },
               ]} />
             </div>
@@ -845,12 +863,12 @@ export default function Simulator() {
               <SectionLbl mt="0.75rem">Impôt sur le revenu</SectionLbl>
               <Row label={`Abattement forfaitaire −${(ABATT_BNC*100).toFixed(0)} %`} value={`− ${fmt(ca * ABATT_BNC)}`} sub />
               <Row label="Revenu fiscal" value={fmt(micro.revenuFiscal)} bold />
-              <Row label={`IR (${parts} part${parts>1?"s":""})`} value={`− ${fmt(micro.ir)}`} red />
+              <IrRows r={micro} parts={parts} />
               <Row label="TMI" value={pct(micro.tmi)} />
               </DetailBlock>
               <NetBlock rows={[
                 { label: "Revenu net encaissé", value: fmt(micro.revenuNet) },
-                { label: "Impôt IR", value: `− ${fmt(micro.ir)}`, red: true },
+                { label: autresRev > 0 ? "IR dû à l'activité" : "Impôt IR", value: `− ${fmt(micro.ir)}`, red: true },
                 { label: "= Net disponible", value: fmt(micro.disponible), total: true },
               ]} />
               {loyer > 0 && (
@@ -902,7 +920,7 @@ export default function Simulator() {
                 <Row label="Abattement micro-foncier −30%" value={`− ${fmt(loyerAnnuel * 0.3)}`} sub />
               </>}
               <Row label="Revenu fiscal de référence" value={fmt(sasuIS.revenuFiscal)} bold />
-              <Row label={`IR (${parts} part${parts>1?"s":""})`} value={`− ${fmt(sasuIS.ir)}`} red />
+              <IrRows r={sasuIS} parts={parts} />
               <Row label="TMI" value={pct(sasuIS.tmi)} />
               <SectionLbl mt="0.75rem">④ Dividendes (flat tax 30%)</SectionLbl>
               <Row label="Dividendes bruts (résultat après IS)" value={fmt(sasuIS.dividendesBruts)} />
@@ -914,7 +932,7 @@ export default function Simulator() {
                 { label: "Dividendes nets (après PFU)", value: `+ ${fmt(sasuIS.dividendesNets)}` },
                 ...(loyerAnnuel > 0 ? [{ label: "Loyer reçu (trésorerie)", value: `+ ${fmt(loyerAnnuel)}`, blue: true }] : []),
                 ...(cesuAnnuel > 0 ? [{ label: "CESU reçus (exonérés)", value: `+ ${fmt(cesuAnnuel)}`, green: true }] : []),
-                { label: "IR personnel", value: `− ${fmt(sasuIS.ir)}`, red: true },
+                { label: autresRev > 0 ? "IR dû à l'activité" : "IR personnel", value: `− ${fmt(sasuIS.ir)}`, red: true },
                 { label: "= Net disponible", value: fmt(sasuIS.disponible), total: true },
               ]} />
             </div>
@@ -925,6 +943,7 @@ export default function Simulator() {
 
           <p className="disclaimer">
             Simulation indicative — barème IR 2024.<br />
+            L'IR déduit est le supplément d'impôt dû à l'activité, au-delà de celui des autres revenus du foyer.<br />
             <strong>SASU IR</strong> : assimilé salarié, ~45% patronales, ~23% salariales, abattement 10% frais pros sur salaire.<br />
             <strong>EURL IR</strong> : gérant TNS, cotisations ~45% de la rémunération nette, pas d'abattement 10%.<br />
             <strong>Micro BNC</strong> : abattement forfaitaire 34%, cotisations URSSAF ~24,6% du CA, plafond 77 700 €/an.<br />

@@ -18,6 +18,13 @@ export function calcIR(revenuImposable, parts) {
   }
   return Math.max(0, impot * parts);
 }
+// Seul le supplément d'impôt dû à l'activité lui est imputé :
+// calcIR(autres + activité) − calcIR(autres)
+export function irActivite(revenuFiscal, autresRev, parts) {
+  const irFoyer        = calcIR(revenuFiscal, parts);
+  const irSansActivite = calcIR(Math.max(0, autresRev), parts);
+  return { irFoyer, irSansActivite, ir: irFoyer - irSansActivite };
+}
 export function getTMI(revenuFiscal, parts) {
   return TRANCHES.slice().reverse().find(t => revenuFiscal / parts > t.min)?.taux ?? 0;
 }
@@ -43,13 +50,13 @@ export function calcSasu(ca, charges, loyer, cesu, salaireBrut, autresRev, parts
   // Base IR : BIC + loyer imposable (micro-foncier 70%) + autres revenus
   const loyerImp        = loyerImposable(loyer);
   const revenuFiscal    = Math.max(0, bicFiscal + loyerImp + autresRev);
-  const ir              = calcIR(revenuFiscal, parts);
+  const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const ps              = bicFiscal * tauxPS;
   // Trésorerie réelle : on déduit les cotisations sociales (flux cash)
   const tresoAvantIR    = ca - charges - cotisPatronales - cotisSalariales;
   const disponible      = tresoAvantIR - ir - ps;
   // Note : loyer et cesu se neutralisent (charge société = revenu personnel)
-  return { cotisPatronales, cotisSalariales, salaireNet, bicFiscal, loyerImp, tresoAvantIR, ps, revenuFiscal, ir, disponible,
+  return { cotisPatronales, cotisSalariales, salaireNet, bicFiscal, loyerImp, tresoAvantIR, ps, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
@@ -67,9 +74,9 @@ export function calcEurl(ca, charges, loyer, cesu, autresRev, parts) {
   // loyer reçu = revenu foncier imposable personnellement
   const loyerImp     = loyerImposable(loyer);
   const revenuFiscal = Math.max(0, bicNet + autresRev + loyerImp);
-  const ir           = calcIR(revenuFiscal, parts);
+  const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const disponible   = bicNet + loyer + cesu - ir;
-  return { cotisTNS, bicBrut, bicNet, loyerImp, revenuFiscal, ir, disponible,
+  return { cotisTNS, bicBrut, bicNet, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
@@ -84,9 +91,9 @@ export function calcMicro(ca, autresRev, parts) {
   const revenuNet      = ca - cotisSociales;
   const baseIR         = ca * (1 - ABATT_BNC);
   const revenuFiscal   = Math.max(0, baseIR + autresRev);
-  const ir             = calcIR(revenuFiscal, parts);
+  const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const disponible     = revenuNet - ir;
-  return { cotisSociales, revenuNet, baseIR, revenuFiscal, ir, disponible,
+  return { cotisSociales, revenuNet, baseIR, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts), depassePlafond: ca > PLAFOND_MICRO };
 }
 
@@ -123,12 +130,12 @@ export function calcSasuIS(ca, charges, loyer, cesu, salaireBrut, autresRev, par
   const salaireImp      = salaireNet * (1 - ABATT_FRAIS);
   const loyerImp        = loyerImposable(loyer);
   const revenuFiscal    = Math.max(0, salaireImp + loyerImp + autresRev);
-  const ir              = calcIR(revenuFiscal, parts);
+  const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const disponible      = salaireNet + dividendesNets + loyer + cesu - ir;
   const tmi             = getTMI(revenuFiscal, parts);
   return { cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is,
            resultatApresIS, dividendesBruts, dividendesNets, pfuDividendes,
-           salaireImp, loyerImp, revenuFiscal, ir, disponible, tmi };
+           salaireImp, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible, tmi };
 }
 
 
@@ -153,13 +160,13 @@ export function calcSasuIS_bareme(ca, charges, loyer, cesu, salaireBrut, autresR
   const salaireImp      = salaireNet * (1 - ABATT_FRAIS);
   const loyerImp        = loyerImposable(loyer);
   const revenuFiscal    = Math.max(0, salaireImp + dividendesImp + loyerImp + autresRev);
-  const ir              = calcIR(revenuFiscal, parts);
+  const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const dividendesNets  = dividendesBruts - psDividendes;
   const disponible      = salaireNet + dividendesNets + loyer + cesu - ir;
   const tmi             = getTMI(revenuFiscal, parts);
   return { cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is,
            dividendesBruts, psDividendes, dividendesNets, dividendesImp,
-           salaireImp, loyerImp, revenuFiscal, ir, disponible, tmi };
+           salaireImp, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible, tmi };
 }
 
 // ── CESU préfinancés ──────────────────────────────────────────────────────
