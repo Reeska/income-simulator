@@ -33,6 +33,28 @@ export function rangDe(scores, id) {
   return Object.entries(scores).sort((a, b) => b[1] - a[1]).findIndex(([k]) => k === id) + 1;
 }
 
+// Raison pour laquelle un scénario sort du classement, ou null
+export function motifExclusion(r) {
+  if (r.tresorerie < -0.005) return "tresorerie"; // tolérance d'un demi-centime
+  return null;
+}
+
+// Rang de chaque régime (1 = meilleur net), null s'il est exclu
+export function classer(regimes) {
+  const scores = Object.fromEntries(
+    Object.entries(regimes).filter(([, r]) => !motifExclusion(r)).map(([id, r]) => [id, r.disponible]),
+  );
+  return Object.fromEntries(Object.keys(regimes).map(id => [id, id in scores ? rangDe(scores, id) : null]));
+}
+
+// Meilleure valeur parmi les scénarios non exclus
+export function meilleur(resultats, valeurs) {
+  const eligibles = resultats.map(r => !motifExclusion(r));
+  const retenues  = valeurs.filter((_, i) => eligibles[i]);
+  const max       = retenues.length ? Math.max(...retenues) : null;
+  return { max, gagne: valeurs.map((v, i) => eligibles[i] && v === max) };
+}
+
 // En micro, les charges d'exploitation sont payées sur le net personnel
 export function netComparable(key, disponible, charges) {
   return key === "micro" ? disponible - charges : disponible;

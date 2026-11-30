@@ -52,11 +52,13 @@ export function calcSasu(ca, charges, loyer, cesu, salaireBrut, autresRev, parts
   const revenuFiscal    = Math.max(0, bicFiscal + loyerImp + autresRev);
   const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const ps              = bicFiscal * tauxPS;
+  // Ce qui reste à la société après loyer, CESU, salaire et cotisations
+  const tresorerie      = ca - charges - loyer - cesu - salaireBrut - cotisPatronales;
   // Trésorerie réelle : on déduit les cotisations sociales (flux cash)
   const tresoAvantIR    = ca - charges - cotisPatronales - cotisSalariales;
   const disponible      = tresoAvantIR - ir - ps;
   // Note : loyer et cesu se neutralisent (charge société = revenu personnel)
-  return { cotisPatronales, cotisSalariales, salaireNet, bicFiscal, loyerImp, tresoAvantIR, ps, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
+  return { cotisPatronales, cotisSalariales, salaireNet, bicFiscal, loyerImp, tresoAvantIR, tresorerie, ps, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
@@ -71,12 +73,14 @@ export function calcEurl(ca, charges, loyer, cesu, autresRev, parts) {
   const bicBrut      = Math.max(0, ca - charges - loyer - cesu); // rémunération NON déductible
   const bicNet       = bicBrut / (1 + TNS_SUR_NET);       // net après cotis TNS
   const cotisTNS     = bicBrut - bicNet;
+  // Négative seulement si loyer, CESU et charges dépassent le CA
+  const tresorerie   = ca - charges - loyer - cesu - bicNet - cotisTNS;
   // loyer reçu = revenu foncier imposable personnellement
   const loyerImp     = loyerImposable(loyer);
   const revenuFiscal = Math.max(0, bicNet + autresRev + loyerImp);
   const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const disponible   = bicNet + loyer + cesu - ir;
-  return { cotisTNS, bicBrut, bicNet, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
+  return { tresorerie, cotisTNS, bicBrut, bicNet, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
@@ -119,7 +123,8 @@ export function calcSasuIS(ca, charges, loyer, cesu, salaireBrut, autresRev, par
   const cotisSalariales = salaireBrut * TAUX_SALARIAL;
   const salaireNet      = salaireBrut - cotisSalariales;
   // Résultat fiscal : salaire ET cotisations patronales déductibles
-  const resultatFiscal  = Math.max(0, ca - charges - loyer - cesu - salaireBrut - cotisPatronales);
+  const tresorerie      = ca - charges - loyer - cesu - salaireBrut - cotisPatronales;
+  const resultatFiscal  = Math.max(0, tresorerie);
   const is              = calcIS(resultatFiscal);
   const resultatApresIS = resultatFiscal - is;
   // Dividendes = résultat après IS distribué en totalité (hypothèse simulateur)
@@ -133,7 +138,7 @@ export function calcSasuIS(ca, charges, loyer, cesu, salaireBrut, autresRev, par
   const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const disponible      = salaireNet + dividendesNets + loyer + cesu - ir;
   const tmi             = getTMI(revenuFiscal, parts);
-  return { cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is,
+  return { tresorerie, cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is,
            resultatApresIS, dividendesBruts, dividendesNets, pfuDividendes,
            salaireImp, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible, tmi };
 }
@@ -150,7 +155,8 @@ export function calcSasuIS_bareme(ca, charges, loyer, cesu, salaireBrut, autresR
   const cotisPatronales = salaireBrut * TAUX_PATRONAL;
   const cotisSalariales = salaireBrut * TAUX_SALARIAL;
   const salaireNet      = salaireBrut - cotisSalariales;
-  const resultatFiscal  = Math.max(0, ca - charges - loyer - cesu - salaireBrut - cotisPatronales);
+  const tresorerie      = ca - charges - loyer - cesu - salaireBrut - cotisPatronales;
+  const resultatFiscal  = Math.max(0, tresorerie);
   const is              = calcIS(resultatFiscal);
   const dividendesBruts = resultatFiscal - is;
   // PS sur dividendes bruts (pas d'abattement)
@@ -164,7 +170,7 @@ export function calcSasuIS_bareme(ca, charges, loyer, cesu, salaireBrut, autresR
   const dividendesNets  = dividendesBruts - psDividendes;
   const disponible      = salaireNet + dividendesNets + loyer + cesu - ir;
   const tmi             = getTMI(revenuFiscal, parts);
-  return { cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is,
+  return { tresorerie, cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is,
            dividendesBruts, psDividendes, dividendesNets, dividendesImp,
            salaireImp, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible, tmi };
 }

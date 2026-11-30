@@ -7,7 +7,7 @@ import {
   calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme,
 } from "../src/lib/calculs.js";
 import { fmt, pct, irTranches } from "../src/lib/format.js";
-import { simuler, rangDe, netComparable } from "../src/lib/simulation.js";
+import { simuler, rangDe, netComparable, motifExclusion, classer, meilleur } from "../src/lib/simulation.js";
 
 const BASE = { ca: 106000, charges: 7000, loyer: 700, cesu: 100, salaireBrut: 0, autresRev: 0, parts: 1.5 };
 
@@ -177,5 +177,57 @@ describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => 
     expect(lignes.map(l => l[0])).toEqual(["IR du foyer", "IR sans l'activité", "IR dû à l'activité"]);
     expect(lignes[1][1]).toBe("+ 7 929 €");
     expect(irTranches(60000, 1.5).at(-1).label).toBe("Total IR");
+  });
+});
+
+describe("C2 — trésorerie de la société", () => {
+  const lance = s => simuler({ ...BASE, tauxPS: 0.186, ...s });
+  const SOCIETES = ["sasu", "sasuPS0", "sasuPS186", "eurl", "sasuIS", "sasuIS_bareme"];
+
+  it("CA − charges − loyer − CESU − salaire − cotisations", () => {
+    const s = lance({ salaireBrut: 40000 });
+    const attendu = 106000 - 7000 - 8400 - 1200 - 40000 * 1.45;
+    for (const id of ["sasu", "sasuPS186", "sasuIS", "sasuIS_bareme"]) expect(s[id].tresorerie).toBeCloseTo(attendu, 6);
+    expect(s.sasuPS0.tresorerie).toBeCloseTo(attendu + 8400, 6); // pas de loyer versé à PS 0 %
+    expect(s.eurl.tresorerie).toBeCloseTo(0, 6);                 // tout le bénéfice est rémunération + cotisations
+  });
+
+  it("salaire maximal finançable : viable juste en dessous, exclu juste au-dessus", () => {
+    expect(motifExclusion(lance({ salaireBrut: 61655 }).sasuIS)).toBeNull();
+    expect(motifExclusion(lance({ salaireBrut: 61656 }).sasuIS)).toBe("tresorerie");
+  });
+
+  it("une trésorerie nulle au centime près n'est pas un déficit", () => {
+    expect(motifExclusion({ tresorerie: -1e-9 })).toBeNull();
+    expect(motifExclusion({ tresorerie: -1 })).toBe("tresorerie");
+  });
+
+  it("CA 20 000 € et salaire 30 000 € : les SASU sont signalées, pas l'EURL (sans salaire)", () => {
+    const s = lance({ ca: 20000, salaireBrut: 30000 });
+    for (const id of SOCIETES.filter(id => id !== "eurl")) expect(motifExclusion(s[id]), id).toBe("tresorerie");
+    expect(motifExclusion(s.eurl)).toBeNull();
+  });
+
+  it("CA nul : toutes les sociétés sont signalées", () => {
+    const s = lance({ ca: 0 });
+    for (const id of SOCIETES) expect(motifExclusion(s[id]), id).toBe("tresorerie");
+  });
+
+  it("la micro n'a pas de trésorerie de société", () => {
+    expect(motifExclusion(lance({ ca: 0 }).micro)).toBeNull();
+  });
+
+  it("les scénarios déficitaires sortent du classement", () => {
+    const s = lance({ salaireBrut: 100000 });
+    const rangs = classer({ sasu: s.sasu, eurl: s.eurl, micro: s.micro, sasuIS: s.sasuIS_best });
+    expect(rangs.sasu).toBeNull();
+    expect(rangs.sasuIS).toBeNull();
+    expect([rangs.eurl, rangs.micro].sort()).toEqual([1, 2]);
+  });
+
+  it("le « meilleur » ignore les scénarios exclus, même à valeur égale ou supérieure", () => {
+    const ok = { tresorerie: 0 }, ko = { tresorerie: -10 };
+    expect(meilleur([ko, ok, ok, ko], [100, 50, 40, 50])).toEqual({ max: 50, gagne: [false, true, false, false] });
+    expect(meilleur([ko], [100])).toEqual({ max: null, gagne: [false] });
   });
 });

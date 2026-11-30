@@ -4,7 +4,7 @@ import {
   IS_TAUX_REDUIT, IS_TAUX_NORMAL, IS_PLAFOND, PLAFOND_CESU,
 } from "./lib/calculs.js";
 import { fmt, pct, irTranches } from "./lib/format.js";
-import { simuler, rangDe, netComparable } from "./lib/simulation.js";
+import { simuler, netComparable, motifExclusion, classer, meilleur } from "./lib/simulation.js";
 
 function getCookie(key, fallback) {
   try {
@@ -109,6 +109,32 @@ const IrRows = ({ r, parts }) => (
   </>
 );
 
+// Cellule « vs meilleur » ; un scénario exclu n'est pas comparé
+const EcartCell = ({ exclu, gagne, diff }) => {
+  if (exclu) return <td>hors classement</td>;
+  return <td className={gagne ? "zero" : "neg"}>{gagne ? "✓ meilleur" : `− ${fmt(Math.abs(diff))}`}</td>;
+};
+
+const MOTIFS = { tresorerie: "Trésorerie négative" };
+
+const CompareCard = ({ icon, title, rang, r, children }) => {
+  const motif = motifExclusion(r);
+  return (
+    <div className={`compare-card ${motif ? "excluded" : `rank${rang}`}`}>
+      <div className="compare-header">
+        <span>{icon}</span><h2>{title}</h2>
+        {motif
+          ? <><span className="rank-badge r4">Hors classement</span><span className="warn-badge">⚠ {MOTIFS[motif]}</span></>
+          : <span className={`rank-badge r${rang}`}>#{rang}</span>}
+      </div>
+      {motif === "tresorerie" && <div className="warn-block card-warn">
+        ⚠ La société ne peut pas financer ce scénario : il manque <strong>{fmt(-r.tresorerie)}</strong> (CA − charges − loyer − CESU − salaire − cotisations). Le net ci-dessous n'est pas réalisable.
+      </div>}
+      {children}
+    </div>
+  );
+};
+
 const NetBlock = ({ rows }) => (
   <div className="net-block">
     <div className="net-block-title">③ Net disponible</div>
@@ -152,8 +178,7 @@ export default function Simulator() {
 
   const sasuIS_label  = baremeGagne ? "Barème 2OP" : "PFU 31,4%";
 
-  const scores = { sasu: sasu.disponible, eurl: eurl.disponible, micro: micro.disponible, sasuIS: sasuIS_best.disponible };
-  const rankOf = id => rangDe(scores, id);
+  const rangs = classer({ sasu, eurl, micro, sasuIS: sasuIS_best });
 
   return (
     <>
@@ -437,6 +462,14 @@ export default function Simulator() {
         .comp-table td.gold { color: #c9a96e; }
         .comp-table th.best-col { color: #4ade80 !important; }
 
+        /* ── Scénarios hors classement ── */
+        ${[0, 1, 2, 3, 4].map(i => `.comp-table.excl-${i} th:nth-child(${i + 2}),
+        .comp-table.excl-${i} tbody tr:not(.section-row) td:nth-child(${i + 2}):not(.deficit) { color: #4b5563 !important; background: #12161d; }`).join("\n")}
+        .comp-table td.deficit { color: #fb923c; font-weight: 700; background: #12161d; }
+        .comp-table th .warn-badge { font-family: 'DM Sans', sans-serif; }
+        .compare-card.excluded .kpi-big, .compare-card.excluded .net-block { opacity: 0.4; filter: grayscale(1); }
+        .card-warn { margin: 0 0 1rem; }
+
         .disclaimer {
           font-size: 0.7rem; color: #475569; text-align: center; line-height: 1.7;
         }
@@ -604,16 +637,19 @@ export default function Simulator() {
               { key: "micro",     label: "Micro BNC",   sub: "",          r: micro },
               { key: "sasuIS", label: "SASU IS", sub: sasuIS_label, r: sasuIS_best },
             ];
-            const bestDisp = Math.max(...cols.map(c => c.r.disponible));
+            const motifs = cols.map(c => motifExclusion(c.r));
+            const { max: bestDisp, gagne } = meilleur(cols.map(c => c.r), cols.map(c => c.r.disponible));
+            const classesExclues = motifs.map((m, i) => m ? `excl-${i}` : "").filter(Boolean).join(" ");
             return (
               <div className="comp-table-wrap">
-                <table className="comp-table">
+                <table className={`comp-table ${classesExclues}`}>
                   <thead>
                     <tr>
                       <th></th>
-                      {cols.map(c => (
-                        <th key={c.key} className={c.r.disponible === bestDisp ? "best-col" : ""}>
+                      {cols.map((c, i) => (
+                        <th key={c.key} className={gagne[i] ? "best-col" : ""}>
                           {c.label}{c.sub && <><br /><span style={{fontSize:"0.85rem", opacity:0.75}}>{c.sub}</span></>}
+                          {motifs[i] && <><br /><span className="warn-badge">⚠ {MOTIFS[motifs[i]]}</span></>}
                         </th>
                       ))}
                     </tr>
@@ -688,12 +724,17 @@ export default function Simulator() {
                       <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(micro.disponible + micro.ir)}</td>
                       <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(sasuIS_best.disponible + sasuIS_best.ir)}</td>
                     </tr>
+                    {motifs.includes("tresorerie") && <tr><td>Trésorerie société</td>
+                      {cols.map((c, i) => motifs[i] === "tresorerie"
+                        ? <td key={c.key} className="deficit">− {fmt(-c.r.tresorerie)}</td>
+                        : <td key={c.key}>—</td>)}
+                    </tr>}
                     <tr><td>TMI</td>
                       {cols.map(c => <td key={c.key} className="gold">{pct(c.r.tmi)}</td>)}
                     </tr>
                     <tr className="total-row">
                       <td>Net disponible / an</td>
-                      {cols.map(c => <td key={c.key} className={c.r.disponible === bestDisp ? "best" : ""}>{fmt(c.r.disponible)}</td>)}
+                      {cols.map((c, i) => <td key={c.key} className={gagne[i] ? "best" : ""}>{fmt(c.r.disponible)}</td>)}
                     </tr>
                     <tr className="monthly-row">
                       <td>≈ par mois</td>
@@ -701,12 +742,7 @@ export default function Simulator() {
                     </tr>
                     <tr className="diff-row">
                       <td>vs meilleur</td>
-                      {cols.map(c => {
-                        const diff = c.r.disponible - bestDisp;
-                        return <td key={c.key} className={diff === 0 ? "zero" : "neg"}>
-                          {diff === 0 ? "✓ meilleur" : `− ${fmt(Math.abs(diff))}`}
-                        </td>;
-                      })}
+                      {cols.map((c, i) => <EcartCell key={c.key} exclu={motifs[i]} gagne={gagne[i]} diff={c.r.disponible - bestDisp} />)}
                     </tr>
                     <tr className="section-row"><td colSpan={6}>Pouvoir d'achat réel</td></tr>
                     <tr style={{fontSize:"0.78rem", color:"#64748b"}}>
@@ -717,11 +753,11 @@ export default function Simulator() {
                     </tr>
                     {(() => {
                       const netComparables = cols.map(c => netComparable(c.key, c.r.disponible, charges));
-                      const bestNet = Math.max(...netComparables);
+                      const { max: bestNet, gagne: gagneNet } = meilleur(cols.map(c => c.r), netComparables);
                       return (<>
                         <tr className="total-row">
                           <td>Net comparable / an</td>
-                          {cols.map((c, i) => <td key={c.key} className={netComparables[i] === bestNet ? "best" : ""}>{fmt(netComparables[i])}</td>)}
+                          {cols.map((c, i) => <td key={c.key} className={gagneNet[i] ? "best" : ""}>{fmt(netComparables[i])}</td>)}
                         </tr>
                         <tr className="monthly-row">
                           <td>≈ par mois</td>
@@ -729,12 +765,7 @@ export default function Simulator() {
                         </tr>
                         <tr className="diff-row">
                           <td>vs meilleur</td>
-                          {cols.map((c, i) => {
-                            const diff = netComparables[i] - bestNet;
-                            return <td key={c.key} className={diff === 0 ? "zero" : "neg"}>
-                              {diff === 0 ? "✓ meilleur" : `− ${fmt(Math.abs(diff))}`}
-                            </td>;
-                          })}
+                          {cols.map((c, i) => <EcartCell key={c.key} exclu={motifs[i]} gagne={gagneNet[i]} diff={netComparables[i] - bestNet} />)}
                         </tr>
                       </>);
                     })()}
@@ -748,11 +779,7 @@ export default function Simulator() {
           {viewMode === "cards" && <div className="podium-strip">
 
             {/* SASU IR */}
-            <div className={`compare-card rank${rankOf("sasu")}`}>
-              <div className="compare-header">
-                <span>🏢</span><h2>SASU à l'IR</h2>
-                <span className={`rank-badge r${rankOf("sasu")}`}>#{rankOf("sasu")}</span>
-              </div>
+            <CompareCard icon="🏢" title="SASU à l'IR" rang={rangs.sasu} r={sasu}>
               <div className="kpi-big">
                 <div className="val">{fmt(sasu.disponible)}</div>
                 <div className="lbl">Net disponible / an</div>
@@ -789,7 +816,7 @@ export default function Simulator() {
                 { label: autresRev > 0 ? "IR dû à l'activité" : "Impôt IR", value: `− ${fmt(sasu.ir)}`, red: true },
                 { label: "= Net disponible", value: fmt(sasu.disponible), total: true },
               ]} />
-            </div>
+            </CompareCard>
 
             {/* SEP 1 */}
             <div className="sep-col">
@@ -798,11 +825,7 @@ export default function Simulator() {
             </div>
 
             {/* EURL IR */}
-            <div className={`compare-card rank${rankOf("eurl")}`}>
-              <div className="compare-header">
-                <span>🏛️</span><h2>EURL à l'IR</h2>
-                <span className={`rank-badge r${rankOf("eurl")}`}>#{rankOf("eurl")}</span>
-              </div>
+            <CompareCard icon="🏛️" title="EURL à l'IR" rang={rangs.eurl} r={eurl}>
               <div className="kpi-big">
                 <div className="val">{fmt(eurl.disponible)}</div>
                 <div className="lbl">Net disponible / an</div>
@@ -835,7 +858,7 @@ export default function Simulator() {
                 { label: autresRev > 0 ? "IR dû à l'activité" : "Impôt IR", value: `− ${fmt(eurl.ir)}`, red: true },
                 { label: "= Net disponible", value: fmt(eurl.disponible), total: true },
               ]} />
-            </div>
+            </CompareCard>
 
             {/* SEP 2 */}
             <div className="sep-col">
@@ -844,12 +867,7 @@ export default function Simulator() {
             </div>
 
             {/* Micro BNC */}
-            <div className={`compare-card rank${rankOf("micro")}`}>
-              <div className="compare-header">
-                <span>🧾</span><h2>Micro BNC</h2>
-                <span className={`rank-badge r${rankOf("micro")}`}>#{rankOf("micro")}</span>
-                {micro.depassePlafond && <span className="warn-badge">⚠ Plafond</span>}
-              </div>
+            <CompareCard icon="🧾" title="Micro BNC" rang={rangs.micro} r={micro}>
               <div className="kpi-big">
                 <div className="val">{fmt(micro.disponible)}</div>
                 <div className="lbl">Net disponible / an</div>
@@ -880,7 +898,7 @@ export default function Simulator() {
                   ⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)} en 2024). La micro-entreprise n'est plus applicable au-delà.
                 </div>
               )}
-            </div>
+            </CompareCard>
             {/* SEP 3 */}
             <div className="sep-col">
               <div className="vs-circle">VS</div>
@@ -888,11 +906,7 @@ export default function Simulator() {
             </div>
 
             {/* SASU IS */}
-            <div className={`compare-card rank${rankOf("sasuIS")}`}>
-              <div className="compare-header">
-                <span>💼</span><h2>SASU à l'IS</h2>
-                <span className={`rank-badge r${rankOf("sasuIS")}`}>#{rankOf("sasuIS")}</span>
-              </div>
+            <CompareCard icon="💼" title="SASU à l'IS" rang={rangs.sasuIS} r={sasuIS_best}>
               <div className="kpi-big">
                 <div className="val">{fmt(sasuIS.disponible)}</div>
                 <div className="lbl">Net disponible / an</div>
@@ -935,7 +949,7 @@ export default function Simulator() {
                 { label: autresRev > 0 ? "IR dû à l'activité" : "IR personnel", value: `− ${fmt(sasuIS.ir)}`, red: true },
                 { label: "= Net disponible", value: fmt(sasuIS.disponible), total: true },
               ]} />
-            </div>
+            </CompareCard>
           <p style={{fontSize:"0.72rem", color:"#475569", marginTop:"0.5rem", textAlign:"center"}}>
             ℹ️ <strong>Net comparable</strong> : en SASU/EURL/IS, les charges d'exploitation (repas, logiciels, etc.) sont payées par la société avant impôt — elles s'ajoutent au pouvoir d'achat réel. En micro, elles sortent du net disponible personnel.
           </p>
