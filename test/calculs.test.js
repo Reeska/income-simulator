@@ -222,12 +222,42 @@ describe("C2 — trésorerie de la société", () => {
     const rangs = classer({ sasu: s.sasu, eurl: s.eurl, micro: s.micro, sasuIS: s.sasuIS_best });
     expect(rangs.sasu).toBeNull();
     expect(rangs.sasuIS).toBeNull();
-    expect([rangs.eurl, rangs.micro].sort()).toEqual([1, 2]);
+    expect(rangs.eurl).toBe(1);
+    expect(rangs.micro).toBeNull(); // 106 000 € : au-delà du plafond (C3)
   });
 
   it("le « meilleur » ignore les scénarios exclus, même à valeur égale ou supérieure", () => {
     const ok = { tresorerie: 0 }, ko = { tresorerie: -10 };
     expect(meilleur([ko, ok, ok, ko], [100, 50, 40, 50])).toEqual({ max: 50, gagne: [false, true, false, false] });
     expect(meilleur([ko], [100])).toEqual({ max: null, gagne: [false] });
+  });
+});
+
+describe("C3 — micro au-delà du plafond", () => {
+  const regimes = ca => {
+    const s = simuler({ ...BASE, ca, tauxPS: 0.186 });
+    return { sasu: s.sasu, eurl: s.eurl, micro: s.micro, sasuIS: s.sasuIS_best };
+  };
+
+  it("au plafond, la micro reste classée", () => {
+    expect(motifExclusion(regimes(77700).micro)).toBeNull();
+    expect(classer(regimes(77700)).micro).not.toBeNull();
+  });
+
+  it("au-delà, elle n'a ni rang ni « meilleur », et les autres sont renumérotés", () => {
+    const r = regimes(106000);
+    expect(motifExclusion(r.micro)).toBe("plafond");
+    expect(classer(r)).toEqual({ sasu: 2, eurl: 3, micro: null, sasuIS: 1 });
+    const liste = Object.values(r);
+    const { max, gagne } = meilleur(liste, liste.map(x => x.disponible));
+    expect(max).toBe(r.sasuIS.disponible); // et non les 69 007 € de la micro
+    expect(gagne).toEqual([false, false, false, true]);
+  });
+
+  it("aucun régime éligible : pas de rang ni de meilleur", () => {
+    const r = regimes(106000);
+    const ko = { tresorerie: -10, disponible: 1 };
+    expect(classer({ sasu: ko, micro: r.micro })).toEqual({ sasu: null, micro: null });
+    expect(meilleur([ko, r.micro], [1, 2]).max).toBeNull();
   });
 });

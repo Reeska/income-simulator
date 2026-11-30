@@ -36,6 +36,7 @@ export function rangDe(scores, id) {
 // Raison pour laquelle un scénario sort du classement, ou null
 export function motifExclusion(r) {
   if (r.tresorerie < -0.005) return "tresorerie"; // tolérance d'un demi-centime
+  if (r.depassePlafond) return "plafond";         // micro uniquement
   return null;
 }
 

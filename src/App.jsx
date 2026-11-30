@@ -115,7 +115,13 @@ const EcartCell = ({ exclu, gagne, diff }) => {
   return <td className={gagne ? "zero" : "neg"}>{gagne ? "✓ meilleur" : `− ${fmt(Math.abs(diff))}`}</td>;
 };
 
-const MOTIFS = { tresorerie: "Trésorerie négative" };
+const MOTIFS = { tresorerie: "Trésorerie négative", plafond: "Plafond dépassé" };
+
+const AlertePlafond = () => (
+  <div className="warn-block">
+    ⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)}) : la micro est exclue du classement. La simulation porte sur une seule année : en pratique, la sortie du régime suit un dépassement sur deux années, avec prorata la première année (règle à confirmer).
+  </div>
+);
 
 const CompareCard = ({ icon, title, rang, r, children }) => {
   const motif = motifExclusion(r);
@@ -771,6 +777,7 @@ export default function Simulator() {
                     })()}
                   </tbody>
                 </table>
+                {micro.depassePlafond && <AlertePlafond />}
               </div>
             );
           })()}
@@ -893,11 +900,7 @@ export default function Simulator() {
                 <div className="micro-loyer-note">
                 </div>
               )}
-              {micro.depassePlafond && (
-                <div className="warn-block">
-                  ⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)} en 2024). La micro-entreprise n'est plus applicable au-delà.
-                </div>
-              )}
+              {micro.depassePlafond && <AlertePlafond />}
             </CompareCard>
             {/* SEP 3 */}
             <div className="sep-col">
