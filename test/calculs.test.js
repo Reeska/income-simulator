@@ -412,6 +412,6 @@ describe("abattement de 10 % sur salaire", () => {
   });
   it("appliqué au revenu fiscal de la SASU IS", () => {
     const r = calcSasuIS(106000, 7000, 0, 0, 1000, 0, 1);
-    expect(r.salaireImp).toBeCloseTo(770 - 509 < 0 ? 0 : 770 - 509, 6); // net 770 €, déduction 509 €
+    expect(r.salaireImp).toBeCloseTo(770 - 509, 6); // net 770 €, déduction minimale 509 €
   });
 });
