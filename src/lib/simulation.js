@@ -5,7 +5,11 @@ import {
 } from "./calculs.js";
 
 // loyer et cesu sont saisis au mois
-export function simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, parts, tauxPS }) {
+export function simuler(saisie) {
+  // Les montants négatifs n'ont pas de sens : ramenés à 0
+  const { parts, tauxPS } = saisie;
+  const [ca, charges, loyer, cesu, salaireBrut, autresRev] =
+    ["ca", "charges", "loyer", "cesu", "salaireBrut", "autresRev"].map(k => Math.max(0, saisie[k] || 0));
   const loyerAnnuel = loyer * 12;
   const cesuAnnuel  = cesu * 12;
   const loyerSasu   = tauxPS > 0 ? loyerAnnuel : 0; // loyer non déductible si PS = 0%
@@ -25,6 +29,10 @@ export function simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, part
   const baremeGagne = sasuIS_bareme.disponible > sasuIS.disponible;
   const sasuIS_best = baremeGagne ? sasuIS_bareme : sasuIS;
 
+  // Sans chiffre d'affaires, il n'y a rien à comparer
+  const sansActivite = ca <= 0;
+  for (const r of [sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS0, sasuPS186]) r.sansActivite = sansActivite;
+
   return { loyerAnnuel, cesuAnnuel, loyerSasu, depasseCesu,
            sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS0, sasuPS186, baremeGagne, sasuIS_best };
 }
@@ -37,6 +45,7 @@ export function rangDe(scores, id) {
 export function motifExclusion(r) {
   if (r.tresorerie < -0.005) return "tresorerie"; // tolérance d'un demi-centime
   if (r.depassePlafond) return "plafond";         // micro uniquement
+  if (r.sansActivite) return "activite";           // CA nul : rien à classer
   return null;
 }
 

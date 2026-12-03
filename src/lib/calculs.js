@@ -1,13 +1,7 @@
 // Calculs fiscaux et sociaux du simulateur (aucune dépendance à React).
 
-// ── Barème IR 2024 ─────────────────────────────────────────────────────────
-export const TRANCHES = [
-  { min: 0,        max: 11294,   taux: 0    },
-  { min: 11294,    max: 28797,   taux: 0.11 },
-  { min: 28797,    max: 82341,   taux: 0.30 },
-  { min: 82341,    max: 177106,  taux: 0.41 },
-  { min: 177106,   max: Infinity, taux: 0.45 },
-];
+import { TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER } from "./bareme2026.js";
+export { TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER };
 
 export function calcIR(revenuImposable, parts) {
   const base = revenuImposable / parts;
@@ -56,9 +50,10 @@ export function calcSasu(ca, charges, loyer, cesu, salaireBrut, autresRev, parts
   const tresorerie      = ca - charges - loyer - cesu - salaireBrut - cotisPatronales;
   // Trésorerie réelle : on déduit les cotisations sociales (flux cash)
   const tresoAvantIR    = ca - charges - cotisPatronales - cotisSalariales;
-  const disponible      = tresoAvantIR - ir - ps;
+  const psFoncier       = loyerImp * TAUX_PS_FONCIER;
+  const disponible      = tresoAvantIR - ir - ps - psFoncier;
   // Note : loyer et cesu se neutralisent (charge société = revenu personnel)
-  return { cotisPatronales, cotisSalariales, salaireNet, bicFiscal, loyerImp, tresoAvantIR, tresorerie, ps, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
+  return { cotisPatronales, cotisSalariales, salaireNet, bicFiscal, loyerImp, psFoncier, tresoAvantIR, tresorerie, ps, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
@@ -79,15 +74,14 @@ export function calcEurl(ca, charges, loyer, cesu, autresRev, parts) {
   const loyerImp     = loyerImposable(loyer);
   const revenuFiscal = Math.max(0, bicNet + autresRev + loyerImp);
   const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
-  const disponible   = bicNet + loyer + cesu - ir;
-  return { tresorerie, cotisTNS, bicBrut, bicNet, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
+  const psFoncier    = loyerImp * TAUX_PS_FONCIER;
+  const disponible   = bicNet + loyer + cesu - ir - psFoncier;
+  return { tresorerie, cotisTNS, bicBrut, bicNet, loyerImp, psFoncier, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
 // ── Micro-entreprise BNC ───────────────────────────────────────────────────
 export const ABATT_BNC     = 0.34;
-export const COTIS_MICRO   = 0.246;
-export const PLAFOND_MICRO = 77700;
 
 // En micro, pas de personne morale distincte → pas de convention de mise à disposition possible
 export function calcMicro(ca, autresRev, parts) {
@@ -110,6 +104,7 @@ export const IS_TAUX_REDUIT  = 0.15;
 export const IS_TAUX_NORMAL  = 0.25;
 export const IS_PLAFOND      = 42500;
 export const PFU             = 0.314;  // flat tax dividendes — LFSS 2026 (ex 30%)
+export const PFU_IR          = 0.128;  // part IR du PFU (le reste = PS 18,6 %)
 
 export function calcIS(resultat) {
   if (resultat <= 0) return 0;
@@ -136,9 +131,10 @@ export function calcSasuIS(ca, charges, loyer, cesu, salaireBrut, autresRev, par
   const loyerImp        = loyerImposable(loyer);
   const revenuFiscal    = Math.max(0, salaireImp + loyerImp + autresRev);
   const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
-  const disponible      = salaireNet + dividendesNets + loyer + cesu - ir;
+  const psFoncier       = loyerImp * TAUX_PS_FONCIER;
+  const disponible      = salaireNet + dividendesNets + loyer + cesu - ir - psFoncier;
   const tmi             = getTMI(revenuFiscal, parts);
-  return { tresorerie, cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is,
+  return { tresorerie, cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is, psFoncier,
            resultatApresIS, dividendesBruts, dividendesNets, pfuDividendes,
            salaireImp, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible, tmi };
 }
@@ -168,17 +164,17 @@ export function calcSasuIS_bareme(ca, charges, loyer, cesu, salaireBrut, autresR
   const revenuFiscal    = Math.max(0, salaireImp + dividendesImp + loyerImp + autresRev);
   const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const dividendesNets  = dividendesBruts - psDividendes;
-  const disponible      = salaireNet + dividendesNets + loyer + cesu - ir;
+  const psFoncier       = loyerImp * TAUX_PS_FONCIER;
+  const disponible      = salaireNet + dividendesNets + loyer + cesu - ir - psFoncier;
   const tmi             = getTMI(revenuFiscal, parts);
-  return { tresorerie, cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is,
+  return { tresorerie, cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is, psFoncier,
            dividendesBruts, psDividendes, dividendesNets, dividendesImp,
            salaireImp, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible, tmi };
 }
 
 // ── CESU préfinancés ──────────────────────────────────────────────────────
 // Charge déductible pour la société, exonérée IR + cotisations pour le bénéficiaire
-// Plafond exonération 2024 : 1 830 €/an
-export const PLAFOND_CESU = 1830;
+// Plafond d'exonération : voir bareme2026.js
 
 // ── Micro-foncier ─────────────────────────────────────────────────────────
 // Abattement 30% si revenus fonciers annuels < 15 000 €

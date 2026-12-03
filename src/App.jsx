@@ -1,8 +1,9 @@
 import { useState, useMemo } from "react";
 import {
-  TAUX_PS_PRO, TAUX_PS_PATRI, ABATT_FRAIS, ABATT_BNC, COTIS_MICRO, PLAFOND_MICRO,
-  IS_TAUX_REDUIT, IS_TAUX_NORMAL, IS_PLAFOND, PLAFOND_CESU,
+  TAUX_PS_PRO, TAUX_PS_PATRI, TAUX_PS_FONCIER, ABATT_FRAIS, ABATT_BNC, COTIS_MICRO, PLAFOND_MICRO,
+  IS_TAUX_REDUIT, IS_TAUX_NORMAL, IS_PLAFOND, PLAFOND_CESU, PFU, PFU_IR,
 } from "./lib/calculs.js";
+import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2026.js";
 import { fmt, pct, irTranches } from "./lib/format.js";
 import { simuler, netComparable, motifExclusion, classer, meilleur } from "./lib/simulation.js";
 
@@ -73,7 +74,7 @@ const FIELD = ({ label, hint, value, onChange, highlight }) => (
     <label>{label}{hint && <span className="hint">{hint}</span>}</label>
     <div className={`input-wrap${highlight ? " input-highlight" : ""}`}>
       <span className="prefix">€</span>
-      <input type="number" min={0} value={value} onChange={e => onChange(Number(e.target.value))} />
+      <input type="number" min={0} value={value} onChange={e => onChange(Math.max(0, Number(e.target.value)))} />
     </div>
   </div>
 );
@@ -115,7 +116,8 @@ const EcartCell = ({ exclu, gagne, diff }) => {
   return <td className={gagne ? "zero" : "neg"}>{gagne ? "✓ meilleur" : `− ${fmt(Math.abs(diff))}`}</td>;
 };
 
-const MOTIFS = { tresorerie: "Trésorerie négative", plafond: "Plafond dépassé" };
+const MOTIFS = { tresorerie: "Trésorerie négative", plafond: "Plafond dépassé", activite: "Aucune activité" };
+const pctFr = n => (n * 100).toFixed(1).replace(".", ",").replace(",0", "") + " %";
 
 const AlertePlafond = () => (
   <div className="warn-block">
@@ -182,7 +184,7 @@ export default function Simulator() {
 
   const [viewMode, setViewMode] = useState("table"); // "cards" | "table"
 
-  const sasuIS_label  = baremeGagne ? "Barème 2OP" : "PFU 31,4%";
+  const sasuIS_label  = baremeGagne ? "Barème 2OP" : `PFU ${pctFr(PFU)}`;
 
   const rangs = classer({ sasu, eurl, micro, sasuIS: sasuIS_best });
 
@@ -483,7 +485,7 @@ export default function Simulator() {
 
       <div className="app">
         <div className="header">
-          <div className="badge">Simulateur fiscal 2026</div>
+          <div className="badge">Simulateur fiscal {ANNEE_IMPOSITION}</div>
           <h1>SASU IR · EURL IR · Micro BNC</h1>
           <p>Comparez les trois statuts sur votre situation réelle</p>
         </div>
@@ -699,18 +701,18 @@ export default function Simulator() {
                         { label: "IS total", value: `− ${fmt(sasuIS_best.is)}`, bold: true, red: true },
                       ]}>− {fmt(sasuIS_best.is)}</Tooltip></td>
                     </tr>
-                    <tr><td>{baremeGagne ? "PS dividendes (18,6%)" : "Flat tax (PFU 31,4%)"}</td>
+                    <tr><td>{baremeGagne ? `PS dividendes (${pctFr(TAUX_PS_PATRI)})` : `Flat tax (PFU ${pctFr(PFU)})`}</td>
                       <td>—</td><td>—</td><td>—</td><td>—</td>
                       <td className="red"><Tooltip lines={baremeGagne ? [
                         { label: "Dividendes bruts", value: fmt(sasuIS_bareme.dividendesBruts) },
-                        { label: "PS 18,6%", value: `− ${fmt(sasuIS_bareme.psDividendes)}`, sub: true },
+                        { label: `PS ${pctFr(TAUX_PS_PATRI)}`, value: `− ${fmt(sasuIS_bareme.psDividendes)}`, sub: true },
                         { label: "Abattement IR 40%", value: "−40% base IR", sub: true },
                         { label: "CSG déductible 6,8%", value: "−6,8% base IR", sub: true },
                         { label: "Dividendes nets", value: fmt(sasuIS_bareme.dividendesNets), bold: true },
                       ] : [
                         { label: "Dividendes bruts", value: fmt(sasuIS.dividendesBruts) },
-                        { label: "IR forfaitaire 12,8%", value: `− ${fmt(sasuIS.dividendesBruts * 0.128)}`, sub: true },
-                        { label: "PS 18,6%", value: `− ${fmt(sasuIS.dividendesBruts * 0.186)}`, sub: true },
+                        { label: `IR forfaitaire ${pctFr(PFU_IR)}`, value: `− ${fmt(sasuIS.dividendesBruts * PFU_IR)}`, sub: true },
+                        { label: `PS ${pctFr(TAUX_PS_PATRI)}`, value: `− ${fmt(sasuIS.dividendesBruts * TAUX_PS_PATRI)}`, sub: true },
                         { label: "Dividendes nets", value: fmt(sasuIS.dividendesNets), bold: true },
                       ]}>− {fmt(baremeGagne ? sasuIS_bareme.psDividendes : sasuIS.pfuDividendes)}</Tooltip></td>
                     </tr>
@@ -721,14 +723,17 @@ export default function Simulator() {
                           : "—"}
                       </td>)}
                     </tr>
+                    {cols.some(c => c.r.psFoncier > 0) && <tr><td>{`PS sur revenus fonciers (${pctFr(TAUX_PS_FONCIER)})`}</td>
+                      {cols.map(c => <td key={c.key} className="red">{c.r.psFoncier > 0 ? `− ${fmt(c.r.psFoncier)}` : "—"}</td>)}
+                    </tr>}
                     <tr className="section-row"><td colSpan={6}>Résultat</td></tr>
                     <tr style={{fontStyle:"italic"}}>
                       <td style={{color:"#64748b",fontSize:"0.85rem"}}>Bénéfice brut (avant IR & PS)</td>
-                      <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(sasuPS0.disponible + sasuPS0.ir + sasuPS0.ps)}</td>
-                      <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(sasuPS186.disponible + sasuPS186.ir + sasuPS186.ps)}</td>
-                      <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(eurl.disponible + eurl.ir)}</td>
+                      <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(sasuPS0.disponible + sasuPS0.ir + sasuPS0.ps + sasuPS0.psFoncier)}</td>
+                      <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(sasuPS186.disponible + sasuPS186.ir + sasuPS186.ps + sasuPS186.psFoncier)}</td>
+                      <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(eurl.disponible + eurl.ir + eurl.psFoncier)}</td>
                       <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(micro.disponible + micro.ir)}</td>
-                      <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(sasuIS_best.disponible + sasuIS_best.ir)}</td>
+                      <td style={{textAlign:"right",color:"#94a3b8"}}>{fmt(sasuIS_best.disponible + sasuIS_best.ir + sasuIS_best.psFoncier)}</td>
                     </tr>
                     {motifs.includes("tresorerie") && <tr><td>Trésorerie société</td>
                       {cols.map((c, i) => motifs[i] === "tresorerie"
@@ -807,6 +812,7 @@ export default function Simulator() {
               <Row label="Revenu fiscal de référence" value={fmt(sasu.revenuFiscal)} bold />
               <Row label={`Prélèvements sociaux (${(tauxPS*100).toFixed(1)}% BNC)`} value={`− ${fmt(sasu.ps)}`} red />
               <IrRows r={sasu} parts={parts} />
+              {sasu.psFoncier > 0 && <Row label={`PS sur revenus fonciers ({pctFr(TAUX_PS_FONCIER)})`} value={`− ${fmt(sasu.psFoncier)}`} red />}
               <Row label="TMI" value={pct(sasu.tmi)} />
               <SectionLbl mt="0.75rem">② Cotisations sociales (sur salaire brut {fmt(salaireBrut)})</SectionLbl>
               <Row label="Cotisations patronales (~45% du brut)" value={`− ${fmt(sasu.cotisPatronales)}`} />
@@ -820,6 +826,7 @@ export default function Simulator() {
               <NetBlock rows={[
                 { label: "Trésorerie avant impôts", value: fmt(sasu.tresoAvantIR) },
                 { label: `Prélèvements sociaux (${(tauxPS*100).toFixed(1)}% du BNC)`, value: `− ${fmt(sasu.ps)}`, red: true },
+                ...(sasu.psFoncier > 0 ? [{ label: "PS sur revenus fonciers", value: `− ${fmt(sasu.psFoncier)}`, red: true }] : []),
                 { label: autresRev > 0 ? "IR dû à l'activité" : "Impôt IR", value: `− ${fmt(sasu.ir)}`, red: true },
                 { label: "= Net disponible", value: fmt(sasu.disponible), total: true },
               ]} />
@@ -856,12 +863,14 @@ export default function Simulator() {
               </>}
               <Row label="Revenu fiscal de référence" value={fmt(eurl.revenuFiscal)} bold />
               <IrRows r={eurl} parts={parts} />
+              {eurl.psFoncier > 0 && <Row label={`PS sur revenus fonciers ({pctFr(TAUX_PS_FONCIER)})`} value={`− ${fmt(eurl.psFoncier)}`} red />}
               <Row label="TMI" value={pct(eurl.tmi)} />
               </DetailBlock>
               <NetBlock rows={[
                 { label: "BNC net", value: fmt(eurl.bicNet) },
                 ...(loyerAnnuel > 0 ? [{ label: "Loyer reçu (trésorerie)", value: `+ ${fmt(loyerAnnuel)}`, blue: true }] : []),
                 ...(cesuAnnuel > 0 ? [{ label: "CESU reçus (exonérés)", value: `+ ${fmt(cesuAnnuel)}`, green: true }] : []),
+                ...(eurl.psFoncier > 0 ? [{ label: "PS sur revenus fonciers", value: `− ${fmt(eurl.psFoncier)}`, red: true }] : []),
                 { label: autresRev > 0 ? "IR dû à l'activité" : "Impôt IR", value: `− ${fmt(eurl.ir)}`, red: true },
                 { label: "= Net disponible", value: fmt(eurl.disponible), total: true },
               ]} />
@@ -905,15 +914,15 @@ export default function Simulator() {
             {/* SEP 3 */}
             <div className="sep-col">
               <div className="vs-circle">VS</div>
-              <div className="delta-pill">Écart<br /><strong>{fmt(Math.abs(micro.disponible - sasuIS.disponible))}</strong></div>
+              <div className="delta-pill">Écart<br /><strong>{fmt(Math.abs(micro.disponible - sasuIS_best.disponible))}</strong></div>
             </div>
 
             {/* SASU IS */}
             <CompareCard icon="💼" title="SASU à l'IS" rang={rangs.sasuIS} r={sasuIS_best}>
               <div className="kpi-big">
-                <div className="val">{fmt(sasuIS.disponible)}</div>
-                <div className="lbl">Net disponible / an</div>
-                <div className="monthly">≈ {fmt(sasuIS.disponible / 12)} / mois</div>
+                <div className="val">{fmt(sasuIS_best.disponible)}</div>
+                <div className="lbl">Net disponible / an · {sasuIS_label}</div>
+                <div className="monthly">≈ {fmt(sasuIS_best.disponible / 12)} / mois</div>
               </div>
               <DetailBlock id="sasuIS" open={openDetail.sasuIS} onToggle={() => toggleDetail("sasuIS")}>
               <SectionLbl>① Résultat fiscal société</SectionLbl>
@@ -922,35 +931,48 @@ export default function Simulator() {
               {loyerAnnuel > 0 && <Row label="Loyer bureau (déductible)" value={`− ${fmt(loyerAnnuel)}`} sub />}
               {cesuAnnuel > 0 && <Row label="CESU (déductible)" value={`− ${fmt(cesuAnnuel)}`} sub />}
               <Row label="Salaire brut président (déductible)" value={`− ${fmt(salaireBrut)}`} sub />
-              <Row label="Cotisations patronales (~45%)" value={`− ${fmt(sasuIS.cotisPatronales)}`} sub />
-              <Row label="Résultat fiscal" value={fmt(sasuIS.resultatFiscal)} bold />
+              <Row label="Cotisations patronales (~45%)" value={`− ${fmt(sasuIS_best.cotisPatronales)}`} sub />
+              <Row label="Résultat fiscal" value={fmt(sasuIS_best.resultatFiscal)} bold />
               <SectionLbl mt="0.75rem">② Impôt sur les sociétés (IS)</SectionLbl>
-              <Row label={`IS 15% sur les ${fmt(IS_PLAFOND)} premiers €`} value={`− ${fmt(Math.min(sasuIS.resultatFiscal, IS_PLAFOND) * IS_TAUX_REDUIT)}`} sub />
-              {sasuIS.resultatFiscal > IS_PLAFOND && <Row label="IS 25% au-delà" value={`− ${fmt((sasuIS.resultatFiscal - IS_PLAFOND) * IS_TAUX_NORMAL)}`} sub />}
-              <Row label="IS total" value={`− ${fmt(sasuIS.is)}`} red />
-              <Row label="Résultat après IS (= dividendes)" value={fmt(sasuIS.resultatApresIS)} bold />
+              <Row label={`IS 15% sur les ${fmt(IS_PLAFOND)} premiers €`} value={`− ${fmt(Math.min(sasuIS_best.resultatFiscal, IS_PLAFOND) * IS_TAUX_REDUIT)}`} sub />
+              {sasuIS_best.resultatFiscal > IS_PLAFOND && <Row label="IS 25% au-delà" value={`− ${fmt((sasuIS_best.resultatFiscal - IS_PLAFOND) * IS_TAUX_NORMAL)}`} sub />}
+              <Row label="IS total" value={`− ${fmt(sasuIS_best.is)}`} red />
+              <Row label="Résultat après IS (= dividendes)" value={fmt(sasuIS_best.dividendesBruts)} bold />
               <SectionLbl mt="0.75rem">③ IR personnel</SectionLbl>
-              <Row label="Salaire net (−23% cotis. sal.)" value={fmt(sasuIS.salaireNet)} />
-              <Row label="Abattement frais pros −10%" value={`− ${fmt(sasuIS.salaireNet * ABATT_FRAIS)}`} sub />
+              <Row label="Salaire net (−23% cotis. sal.)" value={fmt(sasuIS_best.salaireNet)} />
+              <Row label="Abattement frais pros −10%" value={`− ${fmt(sasuIS_best.salaireNet * ABATT_FRAIS)}`} sub />
+              {baremeGagne && <>
+                <Row label="Dividendes bruts" value={`+ ${fmt(sasuIS_best.dividendesBruts)}`} />
+                <Row label="Abattement 40 % et CSG déductible 6,8 %" value={`− ${fmt(sasuIS_best.dividendesBruts - sasuIS_best.dividendesImp)}`} sub />
+              </>}
               {loyerAnnuel > 0 && <>
                 <Row label="Loyer reçu (revenu foncier brut)" value={`+ ${fmt(loyerAnnuel)}`} />
                 <Row label="Abattement micro-foncier −30%" value={`− ${fmt(loyerAnnuel * 0.3)}`} sub />
               </>}
-              <Row label="Revenu fiscal de référence" value={fmt(sasuIS.revenuFiscal)} bold />
-              <IrRows r={sasuIS} parts={parts} />
-              <Row label="TMI" value={pct(sasuIS.tmi)} />
-              <SectionLbl mt="0.75rem">④ Dividendes (flat tax 30%)</SectionLbl>
-              <Row label="Dividendes bruts (résultat après IS)" value={fmt(sasuIS.dividendesBruts)} />
-              <Row label="Flat tax PFU 30%" value={`− ${fmt(sasuIS.pfuDividendes)}`} red />
-              <Row label="Dividendes nets" value={fmt(sasuIS.dividendesNets)} bold />
+              <Row label="Revenu fiscal de référence" value={fmt(sasuIS_best.revenuFiscal)} bold />
+              <IrRows r={sasuIS_best} parts={parts} />
+              {sasuIS_best.psFoncier > 0 && <Row label={`PS sur revenus fonciers ({pctFr(TAUX_PS_FONCIER)})`} value={`− ${fmt(sasuIS_best.psFoncier)}`} red />}
+              <Row label="TMI" value={pct(sasuIS_best.tmi)} />
+              {baremeGagne ? <>
+                <SectionLbl mt="0.75rem">④ Dividendes (barème progressif, option 2OP)</SectionLbl>
+                <Row label="Dividendes bruts (résultat après IS)" value={fmt(sasuIS_best.dividendesBruts)} />
+                <Row label={`Prélèvements sociaux ${pctFr(TAUX_PS_PATRI)}`} value={`− ${fmt(sasuIS_best.psDividendes)}`} red />
+                <Row label="Dividendes nets (avant IR)" value={fmt(sasuIS_best.dividendesNets)} bold />
+              </> : <>
+                <SectionLbl mt="0.75rem">④ Dividendes (flat tax {pctFr(PFU)})</SectionLbl>
+                <Row label="Dividendes bruts (résultat après IS)" value={fmt(sasuIS_best.dividendesBruts)} />
+                <Row label={`Flat tax PFU ${pctFr(PFU)}`} value={`− ${fmt(sasuIS_best.pfuDividendes)}`} red />
+                <Row label="Dividendes nets" value={fmt(sasuIS_best.dividendesNets)} bold />
+              </>}
               </DetailBlock>
               <NetBlock rows={[
-                { label: "Salaire net", value: fmt(sasuIS.salaireNet) },
-                { label: "Dividendes nets (après PFU)", value: `+ ${fmt(sasuIS.dividendesNets)}` },
+                { label: "Salaire net", value: fmt(sasuIS_best.salaireNet) },
+                { label: baremeGagne ? "Dividendes nets (après PS)" : "Dividendes nets (après PFU)", value: `+ ${fmt(sasuIS_best.dividendesNets)}` },
                 ...(loyerAnnuel > 0 ? [{ label: "Loyer reçu (trésorerie)", value: `+ ${fmt(loyerAnnuel)}`, blue: true }] : []),
                 ...(cesuAnnuel > 0 ? [{ label: "CESU reçus (exonérés)", value: `+ ${fmt(cesuAnnuel)}`, green: true }] : []),
-                { label: autresRev > 0 ? "IR dû à l'activité" : "IR personnel", value: `− ${fmt(sasuIS.ir)}`, red: true },
-                { label: "= Net disponible", value: fmt(sasuIS.disponible), total: true },
+                ...(sasuIS_best.psFoncier > 0 ? [{ label: "PS sur revenus fonciers", value: `− ${fmt(sasuIS_best.psFoncier)}`, red: true }] : []),
+                { label: autresRev > 0 ? "IR dû à l'activité" : "IR personnel", value: `− ${fmt(sasuIS_best.ir)}`, red: true },
+                { label: "= Net disponible", value: fmt(sasuIS_best.disponible), total: true },
               ]} />
             </CompareCard>
           <p style={{fontSize:"0.72rem", color:"#475569", marginTop:"0.5rem", textAlign:"center"}}>
@@ -959,12 +981,13 @@ export default function Simulator() {
           </div>}
 
           <p className="disclaimer">
-            Simulation indicative — barème IR 2024.<br />
+            Simulation indicative — barème IR {ANNEE_IMPOSITION} (revenus {ANNEE_REVENUS}).<br />
             L'IR déduit est le supplément d'impôt dû à l'activité, au-delà de celui des autres revenus du foyer.<br />
             <strong>SASU IR</strong> : assimilé salarié, ~45% patronales, ~23% salariales, abattement 10% frais pros sur salaire.<br />
             <strong>EURL IR</strong> : gérant TNS, cotisations ~45% de la rémunération nette, pas d'abattement 10%.<br />
-            <strong>Micro BNC</strong> : abattement forfaitaire 34%, cotisations URSSAF ~24,6% du CA, plafond 77 700 €/an.<br />
-            <strong>SASU IS</strong> : salaire déductible, IS 15% jusqu'à 42 500 € puis 25%, dividendes soumis à la flat tax 31,4% (PFU 2026). Hypothèse : résultat après IS distribué en totalité.<br />
+            <strong>Micro BNC</strong> : abattement forfaitaire 34%, cotisations URSSAF ~{pctFr(COTIS_MICRO)} du CA, plafond {fmt(PLAFOND_MICRO)}/an.<br />
+            <strong>SASU IS</strong> : salaire déductible, IS 15% jusqu'à 42 500 € puis 25%, dividendes soumis à la flat tax {pctFr(PFU)} (PFU 2026) ou au barème selon le plus favorable. Hypothèse : résultat après IS distribué en totalité.<br />
+            Loyer perçu : micro-foncier −30 %, puis prélèvements sociaux de {pctFr(TAUX_PS_FONCIER)} (location nue) sur le net imposable ; sans effet en micro.<br />
             Convention de mise à disposition : loyer déductible en SASU/EURL — non applicable en micro (pas de personne morale distincte).<br />            Consultez un expert-comptable pour une analyse personnalisée.
           </p>
         </div>
