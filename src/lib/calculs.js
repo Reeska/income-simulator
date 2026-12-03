@@ -1,16 +1,54 @@
 // Calculs fiscaux et sociaux du simulateur (aucune dépendance à React).
 
-import { TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER } from "./bareme2026.js";
+import {
+  TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER,
+  ABATT_FRAIS_MIN, ABATT_FRAIS_MAX, PLAFOND_DEMI_PART, PLAFOND_ISOLE, DECOTE_TAUX, DECOTE_SEUL, DECOTE_COUPLE, CEHR,
+} from "./bareme2026.js";
 export { TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER };
 
-export function calcIR(revenuImposable, parts) {
-  const base = revenuImposable / parts;
+// Le foyer peut être un nombre de parts (situation déduite : couple à partir de 2 parts)
+// ou { parts, situation } avec situation = "seul" | "couple" | "isole" (parent isolé).
+export function foyerDe(f) {
+  const parts = typeof f === "number" ? f : f.parts;
+  const situation = (typeof f === "object" && f.situation) || (parts >= 2 ? "couple" : "seul");
+  return { parts, situation };
+}
+
+function baremeParts(revenu, parts) {
+  const base = revenu / parts;
   let impot = 0;
   for (const t of TRANCHES) {
     if (base <= t.min) break;
     impot += (Math.min(base, t.max) - t.min) * t.taux;
   }
   return Math.max(0, impot * parts);
+}
+
+// Détail du calcul : barème par parts, plafonnement du quotient familial, décote, CEHR
+export function calcIRDetail(revenuImposable, f) {
+  const { parts, situation } = foyerDe(f);
+  const couple = situation === "couple";
+  const partsBase = couple ? 2 : 1;
+  const revenu = Math.max(0, revenuImposable);
+
+  const irParts = baremeParts(revenu, parts);
+  let brut = irParts, plafonnement = 0;
+  if (parts > partsBase) {
+    const demiParts = (parts - partsBase) * 2;
+    const plafond = situation === "isole"
+      ? PLAFOND_ISOLE + Math.max(0, demiParts - 1) * PLAFOND_DEMI_PART
+      : demiParts * PLAFOND_DEMI_PART;
+    const irBase = baremeParts(revenu, partsBase);
+    if (irBase - irParts > plafond) { brut = irBase - plafond; plafonnement = brut - irParts; }
+  }
+  const decote = Math.min(brut, Math.max(0, (couple ? DECOTE_COUPLE : DECOTE_SEUL) - DECOTE_TAUX * brut));
+  const [bas, haut] = couple ? CEHR.couple : CEHR.seul;
+  const cehr = Math.max(0, Math.min(revenu, haut) - bas) * 0.03 + Math.max(0, revenu - haut) * 0.04;
+  return { irParts, plafonnement, brut, decote, cehr, total: brut - decote + cehr };
+}
+
+export function calcIR(revenuImposable, f) {
+  return calcIRDetail(revenuImposable, f).total;
 }
 // Seul le supplément d'impôt dû à l'activité lui est imputé :
 // calcIR(autres + activité) − calcIR(autres)
@@ -19,7 +57,8 @@ export function irActivite(revenuFiscal, autresRev, parts) {
   const irSansActivite = calcIR(Math.max(0, autresRev), parts);
   return { irFoyer, irSansActivite, ir: irFoyer - irSansActivite };
 }
-export function getTMI(revenuFiscal, parts) {
+export function getTMI(revenuFiscal, f) {
+  const { parts } = foyerDe(f);
   return TRANCHES.slice().reverse().find(t => revenuFiscal / parts > t.min)?.taux ?? 0;
 }
 
@@ -27,6 +66,11 @@ export function getTMI(revenuFiscal, parts) {
 export const TAUX_PATRONAL = 0.45;
 export const TAUX_SALARIAL = 0.23;
 export const ABATT_FRAIS   = 0.10;
+
+// 10 % du salaire net, entre 509 € et 14 555 € (sans pouvoir dépasser le salaire lui-même)
+export function abattementFrais(salaireNet) {
+  return Math.min(salaireNet, Math.max(ABATT_FRAIS_MIN, Math.min(ABATT_FRAIS_MAX, salaireNet * ABATT_FRAIS)));
+}
 export const TAUX_PS_PRO   = 0.097;  // activité professionnelle
 export const TAUX_PS_PATRI = 0.186;  // patrimoine — LFSS 2026 (ex 17,2%)
 
@@ -62,7 +106,7 @@ export function calcSasu(ca, charges, loyer, cesu, salaireBrut, autresRev, parts
 // déductible du BIC. L'intégralité du bénéfice est imposable au nom du gérant.
 // Le gérant paie ses cotisations TNS sur ce bénéfice net.
 // Cotis TNS ≈ 45 % du net → net = BIC / 1.45 ; cotis = BIC × 0.45/1.45
-const TNS_SUR_NET = 0.45;
+export const TNS_SUR_NET = 0.45;
 
 export function calcEurl(ca, charges, loyer, cesu, autresRev, parts) {
   const bicBrut      = Math.max(0, ca - charges - loyer - cesu); // rémunération NON déductible
@@ -113,7 +157,8 @@ export function calcIS(resultat) {
   return baseReduit * IS_TAUX_REDUIT + baseNormal * IS_TAUX_NORMAL;
 }
 
-export function calcSasuIS(ca, charges, loyer, cesu, salaireBrut, autresRev, parts) {
+// Partie société, commune aux deux modes de taxation des dividendes
+function resultatSasuIS(ca, charges, loyer, cesu, salaireBrut) {
   const cotisPatronales = salaireBrut * TAUX_PATRONAL;
   const cotisSalariales = salaireBrut * TAUX_SALARIAL;
   const salaireNet      = salaireBrut - cotisSalariales;
@@ -121,22 +166,31 @@ export function calcSasuIS(ca, charges, loyer, cesu, salaireBrut, autresRev, par
   const tresorerie      = ca - charges - loyer - cesu - salaireBrut - cotisPatronales;
   const resultatFiscal  = Math.max(0, tresorerie);
   const is              = calcIS(resultatFiscal);
-  const resultatApresIS = resultatFiscal - is;
+  return { cotisPatronales, cotisSalariales, salaireNet, tresorerie, resultatFiscal, is };
+}
+
+// Partie personnelle : IR sur salaire (+ dividendes imposables) + loyer + autres revenus
+function netPersonnelSasuIS(soc, dividendesImp, dividendesNets, loyer, cesu, autresRev, parts) {
+  const salaireImp   = soc.salaireNet - abattementFrais(soc.salaireNet);
+  const loyerImp     = loyerImposable(loyer);
+  const revenuFiscal = Math.max(0, salaireImp + dividendesImp + loyerImp + autresRev);
+  const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
+  const psFoncier    = loyerImp * TAUX_PS_FONCIER;
+  const disponible   = soc.salaireNet + dividendesNets + loyer + cesu - ir - psFoncier;
+  return { salaireImp, loyerImp, psFoncier, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
+           tmi: getTMI(revenuFiscal, parts) };
+}
+
+export function calcSasuIS(ca, charges, loyer, cesu, salaireBrut, autresRev, parts) {
+  const soc = resultatSasuIS(ca, charges, loyer, cesu, salaireBrut);
+  const resultatApresIS = soc.resultatFiscal - soc.is;
   // Dividendes = résultat après IS distribué en totalité (hypothèse simulateur)
   const dividendesBruts = resultatApresIS;
   const pfuDividendes   = dividendesBruts * PFU;
   const dividendesNets  = dividendesBruts - pfuDividendes;
-  // Revenu fiscal IR : salaire net (−10% abattement) + loyer (micro-foncier) + autres
-  const salaireImp      = salaireNet * (1 - ABATT_FRAIS);
-  const loyerImp        = loyerImposable(loyer);
-  const revenuFiscal    = Math.max(0, salaireImp + loyerImp + autresRev);
-  const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
-  const psFoncier       = loyerImp * TAUX_PS_FONCIER;
-  const disponible      = salaireNet + dividendesNets + loyer + cesu - ir - psFoncier;
-  const tmi             = getTMI(revenuFiscal, parts);
-  return { tresorerie, cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is, psFoncier,
-           resultatApresIS, dividendesBruts, dividendesNets, pfuDividendes,
-           salaireImp, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible, tmi };
+  // Le PFU est libératoire : les dividendes n'entrent pas dans le revenu fiscal
+  const perso = netPersonnelSasuIS(soc, 0, dividendesNets, loyer, cesu, autresRev, parts);
+  return { ...soc, ...perso, resultatApresIS, dividendesBruts, dividendesNets, pfuDividendes };
 }
 
 
@@ -148,28 +202,15 @@ const PS_DIV       = TAUX_PS_PATRI;    // 18,6% sur brut
 const CSG_DEDUCT   = 0.068;            // partie déductible de la CSG
 
 export function calcSasuIS_bareme(ca, charges, loyer, cesu, salaireBrut, autresRev, parts) {
-  const cotisPatronales = salaireBrut * TAUX_PATRONAL;
-  const cotisSalariales = salaireBrut * TAUX_SALARIAL;
-  const salaireNet      = salaireBrut - cotisSalariales;
-  const tresorerie      = ca - charges - loyer - cesu - salaireBrut - cotisPatronales;
-  const resultatFiscal  = Math.max(0, tresorerie);
-  const is              = calcIS(resultatFiscal);
-  const dividendesBruts = resultatFiscal - is;
+  const soc = resultatSasuIS(ca, charges, loyer, cesu, salaireBrut);
+  const dividendesBruts = soc.resultatFiscal - soc.is;
   // PS sur dividendes bruts (pas d'abattement)
   const psDividendes    = dividendesBruts * PS_DIV;
   // Base IR dividendes : abattement 40% + CSG déductible 6,8%
   const dividendesImp   = dividendesBruts * (1 - ABATT_DIV) - dividendesBruts * CSG_DEDUCT;
-  const salaireImp      = salaireNet * (1 - ABATT_FRAIS);
-  const loyerImp        = loyerImposable(loyer);
-  const revenuFiscal    = Math.max(0, salaireImp + dividendesImp + loyerImp + autresRev);
-  const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const dividendesNets  = dividendesBruts - psDividendes;
-  const psFoncier       = loyerImp * TAUX_PS_FONCIER;
-  const disponible      = salaireNet + dividendesNets + loyer + cesu - ir - psFoncier;
-  const tmi             = getTMI(revenuFiscal, parts);
-  return { tresorerie, cotisPatronales, cotisSalariales, salaireNet, resultatFiscal, is, psFoncier,
-           dividendesBruts, psDividendes, dividendesNets, dividendesImp,
-           salaireImp, loyerImp, revenuFiscal, ir, irFoyer, irSansActivite, disponible, tmi };
+  const perso = netPersonnelSasuIS(soc, dividendesImp, dividendesNets, loyer, cesu, autresRev, parts);
+  return { ...soc, ...perso, dividendesBruts, psDividendes, dividendesNets, dividendesImp };
 }
 
 // ── CESU préfinancés ──────────────────────────────────────────────────────
@@ -177,12 +218,12 @@ export function calcSasuIS_bareme(ca, charges, loyer, cesu, salaireBrut, autresR
 // Plafond d'exonération : voir bareme2026.js
 
 // ── Micro-foncier ─────────────────────────────────────────────────────────
-// Abattement 30% si revenus fonciers annuels < 15 000 €
+// Abattement 30% si revenus fonciers annuels ≤ 15 000 € (à apprécier sur l'ensemble des revenus fonciers du foyer)
 const PLAFOND_MICRO_FONCIER = 15000;
 const ABATT_MICRO_FONCIER   = 0.30;
 
 export function loyerImposable(loyerAnnuel) {
   if (loyerAnnuel <= 0) return 0;
-  if (loyerAnnuel < PLAFOND_MICRO_FONCIER) return loyerAnnuel * (1 - ABATT_MICRO_FONCIER);
-  return loyerAnnuel; // régime réel si >= 15 000 €
+  if (loyerAnnuel <= PLAFOND_MICRO_FONCIER) return loyerAnnuel * (1 - ABATT_MICRO_FONCIER);
+  return loyerAnnuel; // régime réel au-delà, supposé sans aucune charge déductible
 }

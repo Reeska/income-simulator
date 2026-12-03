@@ -3,11 +3,12 @@
 // certifient pas les règles fiscales.
 import { describe, it, expect } from "vitest";
 import {
-  calcIR, getTMI, calcIS, loyerImposable,
+  calcIR, calcIRDetail, getTMI, calcIS, abattementFrais, loyerImposable,
   calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme,
 } from "../src/lib/calculs.js";
 import { fmt, pct, irTranches } from "../src/lib/format.js";
 import { TRANCHES, TAUX_PS_FONCIER } from "../src/lib/calculs.js";
+import { lire, ecrire, chargerParams } from "../src/lib/storage.js";
 import { simuler, rangDe, netComparable, motifExclusion, classer, meilleur } from "../src/lib/simulation.js";
 
 const BASE = { ca: 106000, charges: 7000, loyer: 700, cesu: 100, salaireBrut: 0, autresRev: 0, parts: 1.5 };
@@ -15,20 +16,20 @@ const BASE = { ca: 106000, charges: 7000, loyer: 700, cesu: 100, salaireBrut: 0,
 // [disponible, ir, revenuFiscal, tmi]
 const SCENARIOS = {
   "défaut": [{}, {
-    sasu: [63120.26, 18239.99, 95280, 0.3], sasuPS97: [71076.86, 18239.99, 95280, 0.3],
-    sasuPS0: [80004.02, 18995.99, 97800, 0.3], eurl: [60327.28, 9916.54, 67535.17, 0.3],
-    micro: [68220.02, 10643.98, 69960, 0.3], sasuIS: [57500.44, 0, 5880, 0], bareme: [63721.56, 2905.28, 43811.6, 0.11],
+    sasu: [60301.92, 21058.32, 95280, 0.3], sasuPS97: [68258.52, 21058.32, 95280, 0.3],
+    sasuPS0: [76908.48, 22091.52, 97800, 0.3], eurl: [58686.27, 11557.54, 67535.17, 0.3],
+    micro: [66579.01, 12284.99, 69960, 0.3], sasuIS: [57500.44, 0, 5880, 0], bareme: [62186.37, 4440.47, 43811.6, 0.11],
   }],
-  // C1 : disponible et IR ne portent plus les 7 655,98 € dus sans l'activité
+  // C1 : disponible et IR ne portent plus les 9 296,99 € dus sans l'activité
   "autres revenus 60 000 €": [{ autresRev: 60000 }, {
-    sasu: [49650.65, 31709.59, 155280, 0.41], sasuPS97: [57607.25, 31709.59, 155280, 0.41],
-    sasuPS0: [66257.21, 32742.8, 157800, 0.41], eurl: [49909.6, 20334.22, 127535.17, 0.41],
-    micro: [57535.61, 21328.39, 129960, 0.41], sasuIS: [55736.44, 1764, 65880, 0.3], bareme: [53483.36, 13143.48, 103811.6, 0.3],
+    sasu: [44998.91, 36361.33, 155280, 0.41], sasuPS97: [52955.51, 36361.33, 155280, 0.41],
+    sasuPS0: [61605.47, 37394.53, 157800, 0.41], eurl: [45257.86, 24985.95, 127535.17, 0.41],
+    micro: [52883.87, 25980.13, 129960, 0.41], sasuIS: [55736.44, 1764, 65880, 0.3], bareme: [51367.55, 15259.29, 103811.6, 0.3],
   }],
   "salaire brut 40 000 €": [{ salaireBrut: 40000 }, {
-    sasu: [35920.25, 18239.99, 95280, 0.3], sasuPS97: [43876.86, 18239.99, 95280, 0.3],
-    sasuPS0: [52804.02, 18995.99, 97800, 0.3], eurl: [60327.28, 9916.54, 67535.17, 0.3],
-    micro: [68220.02, 10643.98, 69960, 0.3], sasuIS: [55915.98, 1782, 33600, 0.11], bareme: [57118.59, 3995.71, 47799.08, 0.3],
+    sasu: [33101.92, 21058.32, 95280, 0.3], sasuPS97: [41058.52, 21058.32, 95280, 0.3],
+    sasuPS0: [49708.48, 22091.52, 97800, 0.3], eurl: [58686.27, 11557.54, 67535.17, 0.3],
+    micro: [66579.01, 12284.99, 69960, 0.3], sasuIS: [56006.62, 1691.36, 33600, 0.11], bareme: [55477.59, 5636.71, 47799.08, 0.3],
   }],
   "CA nul": [{ ca: 0 }, {
     sasu: [-8011.36, 0, 5880, 0], sasuPS97: [-8011.36, 0, 5880, 0],
@@ -38,12 +39,12 @@ const SCENARIOS = {
   "salaire non finançable": [{ ca: 20000, salaireBrut: 30000 }, {
     sasu: [-9043.76, 0, 9280, 0], sasuPS97: [-8741.16, 0, 9280, 0],
     sasuPS0: [-7400, 0, 11800, 0], eurl: [10933.47, 0, 8224.83, 0],
-    micro: [14880, 0, 13200, 0], sasuIS: [30668.94, 1019.7, 26670, 0.11], bareme: [30668.94, 1019.7, 26670, 0.11],
+    micro: [14880, 0, 13200, 0], sasuIS: [31104.53, 584.11, 26670, 0.11], bareme: [31104.53, 584.11, 26670, 0.11],
   }],
   "loyer au régime réel, 3 parts": [{ loyer: 1500, parts: 3 }, {
-    sasu: [72409.23, 8651.97, 97800, 0.3], sasuPS97: [79511.43, 8651.97, 97800, 0.3],
-    sasuPS0: [90348.03, 8651.97, 97800, 0.3], eurl: [66932.69, 4205.79, 73034.48, 0.11],
-    micro: [74996.4, 3867.6, 69960, 0.11], sasuIS: [60076.6, 0, 18000, 0], bareme: [66378.27, 1903.13, 52101.2, 0.11],
+    sasu: [69127.22, 11933.98, 97800, 0.3], sasuPS97: [76229.42, 11933.98, 97800, 0.3],
+    sasuPS0: [87066.02, 11933.98, 97800, 0.3], eurl: [66634.16, 4504.32, 73034.48, 0.11],
+    micro: [74996.4, 3867.6, 69960, 0.11], sasuIS: [60076.6, 0, 18000, 0], bareme: [67000.1, 1281.3, 52101.2, 0.11],
   }],
 };
 
@@ -75,10 +76,11 @@ describe("briques de calcul", () => {
     expect(calcIR(0, 1)).toBe(0);
     // valeurs recalculées indépendamment, barème 2026 (revenus 2025)
     expect(calcIR(11600, 1)).toBe(0);
-    expect(calcIR(29579, 1)).toBeCloseTo(1977.69, 2);
+    expect(calcIR(29579, 1)).toBeCloseTo(1975.59, 2); // 1 977,69 € de barème − 2,10 € de décote
     expect(calcIR(100000, 1)).toBeCloseTo(24800.52, 2);
     expect(calcIR(100000, 2)).toBeCloseTo(16207.98, 2);
-    expect(calcIR(100000, 3)).toBeCloseTo(9311.97, 2);
+    // 3 parts : 9 311,97 € au barème, mais l'avantage (6 896 €) est plafonné à 2 × 1 807 = 3 614 €
+    expect(calcIR(100000, 3)).toBeCloseTo(12593.98, 2);
   });
   it("TMI", () => {
     expect(getTMI(11600, 1)).toBe(0);
@@ -93,7 +95,8 @@ describe("briques de calcul", () => {
   it("loyer imposable", () => {
     expect(loyerImposable(0)).toBe(0);
     expect(loyerImposable(14999)).toBeCloseTo(10499.3, 2);
-    expect(loyerImposable(15000)).toBe(15000);
+    expect(loyerImposable(15000)).toBe(10500); // seuil inclus (≤ 15 000 €)
+    expect(loyerImposable(15001)).toBe(15001);
   });
   it("plafond micro", () => {
     expect(calcMicro(83600, 0, 1).depassePlafond).toBe(false);
@@ -104,8 +107,8 @@ describe("briques de calcul", () => {
 describe("formatage", () => {
   const espaces = s => s.replace(/\s/g, " ");
   it("fmt et pct", () => {
-    expect(espaces(fmt(63120.26))).toBe("63 120 €");
-    expect(pct(0.3)).toBe("30.0 %");
+    expect(espaces(fmt(60301.92))).toBe("60 302 €");
+    expect(pct(0.3)).toBe("30,0 %");
   });
   it("détail des tranches", () => {
     const lignes = irTranches(60000, 1.5).map(l => [espaces(l.label), espaces(l.value)]);
@@ -114,7 +117,8 @@ describe("formatage", () => {
       ["÷ 1.5 parts", "40 000 €"],
       ["Tranche 11% × 17 979 €", "− 2 967 €"],
       ["Tranche 30% × 10 421 €", "− 4 689 €"],
-      ["Total IR", "− 7 656 €"],
+      ["Plafonnement du quotient familial", "− 1 641 €"],
+      ["Total IR", "− 9 297 €"],
     ]);
   });
 });
@@ -126,8 +130,8 @@ describe("simulation", () => {
     expect(s.cesuAnnuel).toBe(1200);
     expect(s.baremeGagne).toBe(true);
     expect(s.sasuIS_best).toBe(s.sasuIS_bareme);
-    expect(s.sasuPS0.disponible).toBeCloseTo(80004.02, 1);
-    expect(s.sasuPS186.disponible).toBeCloseTo(63120.26, 1);
+    expect(s.sasuPS0.disponible).toBeCloseTo(76908.48, 1);
+    expect(s.sasuPS186.disponible).toBeCloseTo(60301.92, 1);
   });
   it("ne déduit pas le loyer en SASU IR quand PS = 0 %", () => {
     expect(simuler({ ...BASE, tauxPS: 0 }).loyerSasu).toBe(0);
@@ -167,7 +171,7 @@ describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => 
   it("les autres revenus ne coûtent plus que l'effet de tranche", () => {
     const attendu = sans.sasu.disponible - avec.sasu.disponible;
     expect(attendu).toBeCloseTo(avec.sasu.ir - sans.sasu.ir, 6);
-    expect(avec.sasu.disponible).toBeCloseTo(49650.65, 1);
+    expect(avec.sasu.disponible).toBeCloseTo(44998.91, 1);
   });
 
   it("sans autres revenus, IR imputé = IR du foyer", () => {
@@ -178,7 +182,7 @@ describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => 
   it("le détail des tranches aboutit à l'IR imputé", () => {
     const lignes = irTranches(95280, 1.5, 60000).slice(-3).map(l => [l.label, l.value.replace(/\s/g, " ")]);
     expect(lignes.map(l => l[0])).toEqual(["IR du foyer", "IR sans l'activité", "IR dû à l'activité"]);
-    expect(lignes[1][1]).toBe("+ 7 656 €");
+    expect(lignes[1][1]).toBe("+ 9 297 €");
     expect(irTranches(60000, 1.5).at(-1).label).toBe("Total IR");
   });
 });
@@ -316,5 +320,98 @@ describe("C5 — prélèvements sociaux sur le loyer perçu", () => {
   it("micro-foncier : base nette de 30 % jusqu'à 15 000 €, brute au-delà", () => {
     const r = simuler({ ...BASE, loyer: 1500, tauxPS: 0.186 }); // 18 000 € / an
     expect(r.eurl.psFoncier).toBeCloseTo(18000 * 0.172, 6);
+  });
+});
+
+
+describe("H2 — quotient familial plafonné, décote, hauts revenus", () => {
+  it("plafonnement : l'avantage d'une demi-part supplémentaire est limité à 1 807 €", () => {
+    const d = calcIRDetail(95280, { parts: 1.5, situation: "seul" });
+    expect(d.irParts).toBeLessThan(d.brut);
+    expect(calcIR(95280, { parts: 1.5, situation: "seul" })).toBeCloseTo(21058.32, 2);
+    expect(calcIR(95280, 1) - d.total).toBeCloseTo(1807, 2);
+  });
+  it("parent isolé : première demi-part plafonnée à 4 262 €", () => {
+    expect(calcIR(95280, { parts: 1.5, situation: "isole" })).toBeCloseTo(18603.32, 2);
+  });
+  it("en couple, seules les parts au-delà de 2 sont plafonnées", () => {
+    expect(calcIRDetail(100000, { parts: 2, situation: "couple" }).plafonnement).toBe(0);
+    expect(calcIRDetail(100000, { parts: 3, situation: "couple" }).plafonnement).toBeGreaterThan(0);
+  });
+  it("décote : personne seule et couple", () => {
+    const d1 = calcIRDetail(15000, 1);
+    expect(d1.brut).toBeCloseTo(374, 2);
+    expect(d1.decote).toBeCloseTo(374, 2); // 897 − 45,25 % × 374 > 374 : impôt annulé
+    expect(d1.total).toBe(0);
+    expect(calcIRDetail(29579, 1).decote).toBeCloseTo(2.1, 2);
+    expect(calcIRDetail(35000, { parts: 2, situation: "couple" }).decote).toBeCloseTo(1483 - 0.4525 * 1298, 1);
+  });
+  it("pas de décote au-delà du seuil", () => {
+    expect(calcIRDetail(100000, 1).decote).toBe(0);
+  });
+  it("contribution sur les hauts revenus : 3 % puis 4 % (seul), seuils doublés en couple", () => {
+    expect(calcIRDetail(300000, 1).cehr).toBeCloseTo(1500, 2);
+    expect(calcIRDetail(600000, 1).cehr).toBeCloseTo(11500, 2);
+    expect(calcIRDetail(600000, { parts: 2, situation: "couple" }).cehr).toBeCloseTo(3000, 2);
+    expect(calcIR(300000, 1)).toBeCloseTo(113023.84, 2);
+  });
+  it("le détail affiché mentionne le plafonnement", () => {
+    const lignes = irTranches(95280, { parts: 1.5, situation: "seul" }).map(l => l.label);
+    expect(lignes).toContain("Plafonnement du quotient familial");
+    expect(lignes.at(-1)).toBe("Total IR");
+  });
+  it("simuler : la situation est prise en compte et exposée", () => {
+    const seul   = simuler({ ...BASE, tauxPS: 0.186, situation: "seul" });
+    const isole  = simuler({ ...BASE, tauxPS: 0.186, situation: "isole" });
+    expect(seul.foyer).toEqual({ parts: 1.5, situation: "seul" });
+    expect(isole.eurl.ir).toBeLessThan(seul.eurl.ir);
+  });
+});
+
+describe("persistance (localStorage)", () => {
+  const faux = (init = {}) => {
+    const m = new Map(Object.entries(init));
+    return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), m };
+  };
+  it("lit et écrit avec une clé préfixée", () => {
+    const st = faux();
+    ecrire("loyer", 900, st);
+    expect(st.m.get("income-simulator:loyer")).toBe("900");
+    expect(lire("loyer", 700, st)).toBe(900);
+  });
+  it("valeur par défaut si absent, illisible ou hors bornes", () => {
+    const st = faux({ "income-simulator:parts": "0", "income-simulator:loyer": "abc", "income-simulator:autres": "-5", "income-simulator:cesu": "" });
+    expect(lire("parts", 1.5, st)).toBe(1.5);   // parts = 0 → division par zéro évitée
+    expect(lire("loyer", 700, st)).toBe(700);
+    expect(lire("autres", 0, st)).toBe(0);
+    expect(lire("cesu", 100, st)).toBe(100);
+    expect(lire("charges", 7000, st)).toBe(7000);
+  });
+  it("valeurs énumérées validées", () => {
+    expect(lire("situation", "seul", faux({ "income-simulator:situation": "couple" }))).toBe("couple");
+    expect(lire("situation", "seul", faux({ "income-simulator:situation": "autre" }))).toBe("seul");
+  });
+  it("sans stockage disponible, aucune erreur", () => {
+    expect(lire("loyer", 700, null)).toBe(700);
+    expect(() => ecrire("loyer", 1, null)).not.toThrow();
+  });
+  it("chargerParams : CA = TJM × jours quand les deux sont connus", () => {
+    const p = chargerParams(faux({ "income-simulator:tjm": "600", "income-simulator:jours": "180" }));
+    expect(p.ca).toBe(108000);
+    expect(chargerParams(faux()).parts).toBe(1.5);
+  });
+});
+
+describe("abattement de 10 % sur salaire", () => {
+  it("borné par un minimum (509 €) et un maximum (14 555 €), sans dépasser le salaire", () => {
+    expect(abattementFrais(30800)).toBeCloseTo(3080, 6);
+    expect(abattementFrais(1000)).toBe(509);
+    expect(abattementFrais(300)).toBe(300);
+    expect(abattementFrais(0)).toBe(0);
+    expect(abattementFrais(200000)).toBe(14555);
+  });
+  it("appliqué au revenu fiscal de la SASU IS", () => {
+    const r = calcSasuIS(106000, 7000, 0, 0, 1000, 0, 1);
+    expect(r.salaireImp).toBeCloseTo(770 - 509 < 0 ? 0 : 770 - 509, 6); // net 770 €, déduction 509 €
   });
 });

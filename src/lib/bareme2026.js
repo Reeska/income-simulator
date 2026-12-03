@@ -29,3 +29,24 @@ export const PLAFOND_CESU = 2591;
 // La hausse de la CSG de la LFSS 2026 (18,6 %) vise les revenus du patrimoine, pas les revenus fonciers.
 // Source : impots.gouv.fr (« Je donne un bien en location. Dois-je payer des prélèvements sociaux ? »)
 export const TAUX_PS_FONCIER = 0.172;
+
+// Plafonnement des effets du quotient familial (revenus 2025)
+// Sources : economie.gouv.fr (quotient familial), brochure pratique IR 2026, BOI-IR-LIQ-20-20-20
+export const PLAFOND_DEMI_PART = 1807;  // avantage maximal par demi-part supplémentaire
+export const PLAFOND_ISOLE     = 4262;  // 1re demi-part d'un parent isolé (case T) — à confirmer
+
+// Décote (revenus 2025) — BOI-IR-LIQ-20-20-30 : décote = montant − 45,25 % × impôt brut
+export const DECOTE_TAUX   = 0.4525;
+export const DECOTE_SEUL   = 897;
+export const DECOTE_COUPLE = 1483;
+
+// Contribution exceptionnelle sur les hauts revenus : [seuil bas, seuil haut] des paliers 3 % puis 4 %
+export const CEHR = {
+  seul:   [250000, 500000],
+  couple: [500000, 1000000],
+};
+
+// Déduction forfaitaire de 10 % pour frais professionnels (revenus 2025)
+// Source : impots.gouv.fr (« Comment puis-je bénéficier de la déduction forfaitaire de 10 % ? »)
+export const ABATT_FRAIS_MIN = 509;
+export const ABATT_FRAIS_MAX = 14555;

@@ -1,19 +1,22 @@
 // Assemblage des calculs pour une saisie donnée, et règles de comparaison.
 import {
   calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme,
-  PLAFOND_CESU, TAUX_PS_PATRI,
+  PLAFOND_CESU, TAUX_PS_PATRI, foyerDe,
 } from "./calculs.js";
 
 // loyer et cesu sont saisis au mois
 export function simuler(saisie) {
   // Les montants négatifs n'ont pas de sens : ramenés à 0
-  const { parts, tauxPS } = saisie;
+  const { tauxPS } = saisie;
+  const parts = foyerDe({ parts: saisie.parts, situation: saisie.situation }); // foyer fiscal
   const [ca, charges, loyer, cesu, salaireBrut, autresRev] =
     ["ca", "charges", "loyer", "cesu", "salaireBrut", "autresRev"].map(k => Math.max(0, saisie[k] || 0));
   const loyerAnnuel = loyer * 12;
-  const cesuAnnuel  = cesu * 12;
+  const cesuSaisi   = cesu * 12;
+  // L'excédent au-delà du plafond serait soumis à cotisations et IR : non modélisé, donc non retenu
+  const cesuAnnuel  = Math.min(cesuSaisi, PLAFOND_CESU);
   const loyerSasu   = tauxPS > 0 ? loyerAnnuel : 0; // loyer non déductible si PS = 0%
-  const depasseCesu = cesuAnnuel > PLAFOND_CESU;
+  const depasseCesu = cesuSaisi > PLAFOND_CESU;
 
   const sasu          = calcSasu(ca, charges, loyerSasu, cesuAnnuel, salaireBrut, autresRev, parts, tauxPS);
   const eurl          = calcEurl(ca, charges, loyerAnnuel, cesuAnnuel, autresRev, parts);
@@ -33,7 +36,7 @@ export function simuler(saisie) {
   const sansActivite = ca <= 0;
   for (const r of [sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS0, sasuPS186]) r.sansActivite = sansActivite;
 
-  return { loyerAnnuel, cesuAnnuel, loyerSasu, depasseCesu,
+  return { foyer: parts, loyerAnnuel, cesuAnnuel, cesuSaisi, loyerSasu, depasseCesu,
            sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS0, sasuPS186, baremeGagne, sasuIS_best };
 }
 

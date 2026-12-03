@@ -1,29 +1,31 @@
-import { calcIR, TRANCHES } from "./calculs.js";
+import { calcIR, calcIRDetail, foyerDe, TRANCHES } from "./calculs.js";
 
 export function fmt(n) {
   return new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
 }
-export function pct(n) { return (n * 100).toFixed(1) + " %"; }
+export function pct(n) { return (n * 100).toFixed(1).replace(".", ",") + " %"; }
 
-export function irTranches(revenu, parts, autresRev = 0) {
+export function irTranches(revenu, foyer, autresRev = 0) {
   const f = n => new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n);
+  const { parts } = foyerDe(foyer);
   const base = revenu / parts;
   const lines = [{ label: `Base imposable`, value: f(revenu) }, { label: `÷ ${parts} parts`, value: f(base), sub: true }];
-  let total = 0;
   for (const t of TRANCHES) {
     if (base <= t.min) break;
     const m = Math.min(base, t.max) - t.min;
-    const imp = m * t.taux * parts;
-    total += imp;
-    if (t.taux > 0) lines.push({ label: `Tranche ${Math.round(t.taux * 100)}% × ${f(m)}`, value: `− ${f(imp)}`, sub: true });
+    if (t.taux > 0) lines.push({ label: `Tranche ${Math.round(t.taux * 100)}% × ${f(m)}`, value: `− ${f(m * t.taux * parts)}`, sub: true });
   }
-  const sansActivite = calcIR(Math.max(0, autresRev), parts);
+  const d = calcIRDetail(revenu, foyer);
+  if (d.plafonnement > 0) lines.push({ label: "Plafonnement du quotient familial", value: `− ${f(d.plafonnement)}`, sub: true });
+  if (d.decote > 0) lines.push({ label: "Décote", value: `+ ${f(d.decote)}`, sub: true });
+  if (d.cehr > 0) lines.push({ label: "Contribution hauts revenus", value: `− ${f(d.cehr)}`, sub: true });
+  const sansActivite = calcIR(Math.max(0, autresRev), foyer);
   if (sansActivite > 0) {
-    lines.push({ label: "IR du foyer", value: `− ${f(total)}` });
+    lines.push({ label: "IR du foyer", value: `− ${f(d.total)}` });
     lines.push({ label: "IR sans l'activité", value: `+ ${f(sansActivite)}`, sub: true });
-    lines.push({ label: "IR dû à l'activité", value: `− ${f(total - sansActivite)}`, bold: true, red: true });
+    lines.push({ label: "IR dû à l'activité", value: `− ${f(d.total - sansActivite)}`, bold: true, red: true });
   } else {
-    lines.push({ label: "Total IR", value: `− ${f(total)}`, bold: true, red: true });
+    lines.push({ label: "Total IR", value: `− ${f(d.total)}`, bold: true, red: true });
   }
   return lines;
 }
