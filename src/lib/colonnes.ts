@@ -1,0 +1,133 @@
+// Colonnes du tableau comparatif : chaque régime est ramené à la même structure,
+// que le tableau lit ligne par ligne (plus de cellules écrites à la main par colonne).
+import {
+  TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET, COTIS_MICRO, TAUX_PS_PATRI, PFU, PFU_IR,
+  IS_PLAFOND, IS_TAUX_REDUIT, IS_TAUX_NORMAL,
+} from "./calculs";
+import { fmt, pctFr } from "./format";
+import type { LigneDetail } from "./format";
+import { motifExclusion } from "./simulation";
+import type { Simulation, Motif } from "./simulation";
+
+export interface Montant { total: number; lignes: LigneDetail[] | null }
+
+export interface Colonne {
+  key: string;
+  label: string;
+  sub: string;
+  // scénario de référence dont une hypothèse reste à confirmer (ex. taux de PS à 0 %)
+  hypothese?: boolean;
+  // champs communs à tous les régimes
+  r: {
+    disponible: number; ir: number; revenuFiscal: number; tmi: number;
+    psFoncier?: number; tresorerie?: number; depassePlafond?: boolean; sansActivite?: boolean;
+  };
+  chargesDeductibles: number | null;
+  cotisations: Montant;
+  psBnc: number;
+  is: Montant | null;
+  dividendes: (Montant & { libelle: string }) | null;
+}
+
+interface Contexte { charges: number; salaireBrut: number; tauxPS: number }
+
+const moins = (n: number) => `− ${fmt(n)}`;
+
+function cotisationsSalaire(r: { cotisPatronales: number; cotisSalariales: number }): Montant {
+  const total = r.cotisPatronales + r.cotisSalariales;
+  return {
+    total,
+    lignes: total > 0 ? [
+      { label: `Patronales ~${pctFr(TAUX_PATRONAL)}`, value: moins(r.cotisPatronales), sub: true },
+      { label: `Salariales ~${pctFr(TAUX_SALARIAL)}`, value: moins(r.cotisSalariales), sub: true },
+      { label: "Total", value: moins(total), bold: true, red: true },
+    ] : null,
+  };
+}
+
+export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
+  const { sasuPS0, sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, cesuAnnuel } = sim;
+  const { charges, salaireBrut, tauxPS } = ctx;
+
+  const baseIS = Math.min(sasuIS_best.resultatFiscal, IS_PLAFOND);
+  const auDela = sasuIS_best.resultatFiscal - IS_PLAFOND;
+  const dividendes = baremeGagne
+    ? {
+        libelle: `PS dividendes (${pctFr(TAUX_PS_PATRI)})`,
+        total: sasuIS_bareme.psDividendes,
+        lignes: [
+          { label: "Dividendes bruts", value: fmt(sasuIS_bareme.dividendesBruts) },
+          { label: `PS ${pctFr(TAUX_PS_PATRI)}`, value: moins(sasuIS_bareme.psDividendes), sub: true },
+          { label: "Abattement IR 40%", value: "−40% base IR", sub: true },
+          { label: "CSG déductible 6,8%", value: "−6,8% base IR", sub: true },
+          { label: "Dividendes nets", value: fmt(sasuIS_bareme.dividendesNets), bold: true },
+        ],
+      }
+    : {
+        libelle: `Flat tax (PFU ${pctFr(PFU)})`,
+        total: sasuIS.pfuDividendes,
+        lignes: [
+          { label: "Dividendes bruts", value: fmt(sasuIS.dividendesBruts) },
+          { label: `IR forfaitaire ${pctFr(PFU_IR)}`, value: moins(sasuIS.dividendesBruts * PFU_IR), sub: true },
+          { label: `PS ${pctFr(TAUX_PS_PATRI)}`, value: moins(sasuIS.dividendesBruts * TAUX_PS_PATRI), sub: true },
+          { label: "Dividendes nets", value: fmt(sasuIS.dividendesNets), bold: true },
+        ],
+      };
+
+  return [
+    { key: "sasuPS0", label: "SASU IR", sub: "PS 0%", hypothese: true, r: sasuPS0,
+      chargesDeductibles: charges + cesuAnnuel, // aucun loyer versé à PS 0 %
+      cotisations: cotisationsSalaire(sasuPS0), psBnc: sasuPS0.ps, is: null, dividendes: null },
+    { key: "sasu", label: "SASU IR", sub: `PS ${pctFr(tauxPS)}`, r: sasu,
+      chargesDeductibles: charges + loyerAnnuel + cesuAnnuel,
+      cotisations: cotisationsSalaire(sasu), psBnc: sasu.ps, is: null, dividendes: null },
+    { key: "eurl", label: "EURL IR", sub: "", r: eurl,
+      chargesDeductibles: charges + loyerAnnuel + cesuAnnuel,
+      cotisations: { total: eurl.cotisTNS, lignes: [{ label: `Cotisations TNS (${pctFr(TNS_SUR_NET)} du net)`, value: moins(eurl.cotisTNS), bold: true, red: true }] },
+      psBnc: 0, is: null, dividendes: null },
+    { key: "micro", label: "Micro BNC", sub: "", r: micro,
+      chargesDeductibles: null,
+      cotisations: { total: micro.cotisSociales, lignes: [{ label: `URSSAF ${pctFr(COTIS_MICRO)} du CA`, value: moins(micro.cotisSociales), bold: true, red: true }] },
+      psBnc: 0, is: null, dividendes: null },
+    { key: "sasuIS", label: "SASU IS", sub: baremeGagne ? "Barème 2OP" : `PFU ${pctFr(PFU)}`, r: sasuIS_best,
+      chargesDeductibles: charges + loyerAnnuel + cesuAnnuel + salaireBrut + sasuIS_best.cotisPatronales,
+      cotisations: cotisationsSalaire(sasuIS_best), psBnc: 0,
+      is: {
+        total: sasuIS_best.is,
+        lignes: [
+          { label: `15% sur ${fmt(baseIS)}`, value: moins(baseIS * IS_TAUX_REDUIT), sub: true },
+          ...(auDela > 0 ? [{ label: `25% sur ${fmt(auDela)}`, value: moins(auDela * IS_TAUX_NORMAL), sub: true }] : []),
+          { label: "IS total", value: moins(sasuIS_best.is), bold: true, red: true },
+        ],
+      },
+      dividendes },
+  ];
+}
+
+// ── Synthèse : le meilleur choix, lisible d'un coup d'œil ─────────────────
+export interface Synthese {
+  gagnant: Colonne | null;
+  deuxieme: Colonne | null;
+  ecart: number | null;               // net du gagnant − net du deuxième
+  gagnantFiable: Colonne | null;      // meilleur scénario qui ne repose pas sur une hypothèse à confirmer
+  deuxiemeFiable: Colonne | null;
+  ecartFiable: number | null;         // net du meilleur scénario fiable − net du suivant fiable
+  exclus: { colonne: Colonne; motif: Motif }[];
+}
+
+export const nomColonne = (c: Pick<Colonne, "label" | "sub">): string => (c.sub ? `${c.label} ${c.sub}` : c.label);
+
+export function synthetiser(cols: Colonne[]): Synthese {
+  const eligibles = cols.filter(c => !motifExclusion(c.r)).sort((a, b) => b.r.disponible - a.r.disponible);
+  const [gagnant = null, deuxieme = null] = eligibles;
+  const [gagnantFiable = null, deuxiemeFiable = null] = eligibles.filter(c => !c.hypothese);
+  return {
+    gagnant,
+    deuxieme,
+    ecart: gagnant && deuxieme ? gagnant.r.disponible - deuxieme.r.disponible : null,
+    gagnantFiable,
+    deuxiemeFiable,
+    ecartFiable: gagnantFiable && deuxiemeFiable ? gagnantFiable.r.disponible - deuxiemeFiable.r.disponible : null,
+    exclus: cols.flatMap(c => { const motif = motifExclusion(c.r); return motif ? [{ colonne: c, motif }] : []; }),
+  };
+}

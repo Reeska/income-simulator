@@ -1,0 +1,60 @@
+import { partsFoyer } from "./calculs";
+
+// Persistance des saisies dans le localStorage, avec validation à la lecture.
+// Les clés sont préfixées : le localStorage est partagé par tout le domaine *.github.io.
+const PREFIX = "income-simulator:";
+
+export const SITUATIONS = ["seul", "couple", "isole"] as const;
+export type SituationStockee = (typeof SITUATIONS)[number];
+
+type Stockage = Pick<Storage, "getItem" | "setItem"> | null;
+
+// [min, max] pour les nombres ; liste pour les valeurs énumérées
+const REGLES: Record<string, readonly [number, number] | readonly string[]> = {
+  tjm: [0, 100000], jours: [0, 366], ca: [0, 1e8], charges: [0, 1e8], loyer: [0, 1e6],
+  sal: [0, 1e8], autres: [0, 1e8], cesu: [0, 1e6], parts: [1, 10], enfants: [0, 10], tauxPS: [0, 0.3],
+  situation: SITUATIONS,
+};
+
+function stockage(): Stockage {
+  try { return globalThis.localStorage ?? null; } catch { return null; }
+}
+
+export function lire(key: string, fallback: number, store?: Stockage): number;
+export function lire(key: string, fallback: string, store?: Stockage): string;
+export function lire(key: string, fallback: number | string, store: Stockage = stockage()): number | string {
+  try {
+    const brut = store?.getItem(PREFIX + key);
+    if (brut == null) return fallback;
+    const regle = REGLES[key];
+    if (typeof fallback === "string") return (regle as readonly string[] | undefined)?.includes(brut) ? brut : fallback;
+    const n = Number(brut);
+    if (brut === "" || !Number.isFinite(n)) return fallback;
+    const [min, max] = (regle as readonly [number, number] | undefined) ?? [-Infinity, Infinity];
+    return n < min || n > max ? fallback : n;
+  } catch { return fallback; }
+}
+
+export function ecrire(key: string, value: number | string, store: Stockage = stockage()): void {
+  try { store?.setItem(PREFIX + key, String(value)); } catch { /* stockage indisponible */ }
+}
+
+export function chargerParams(store: Stockage = stockage()) {
+  const situation = lire("situation", "seul", store) as SituationStockee;
+  const enfants = lire("enfants", 0, store);
+  const tjm   = lire("tjm", 530, store);
+  const jours = lire("jours", 200, store);
+  return {
+    ca:          (tjm > 0 && jours > 0) ? tjm * jours : lire("ca", 95400, store),
+    tjm, jours,
+    charges:     lire("charges", 7000, store),
+    loyer:       lire("loyer", 700, store),
+    salaireBrut: lire("sal", 0, store),
+    autresRev:   lire("autres", 0, store),
+    cesu:        lire("cesu", 100, store),
+    situation,
+    enfants,
+    parts:       lire("parts", partsFoyer(situation, enfants), store),
+    tauxPS:      lire("tauxPS", 0.186, store),
+  };
+}
