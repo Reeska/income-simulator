@@ -70,10 +70,10 @@ export function motifExclusion(r: Classable): Motif | null {
   return null;
 }
 
-// Rang de chaque régime (1 = meilleur net), null s'il est exclu
-export function classer(regimes: Record<string, Classable>): Record<string, number | null> {
+// Rang de chaque régime (1 = meilleur net comparable, charges d'exploitation de la micro incluses), null s'il est exclu
+export function classer(regimes: Record<string, Classable>, charges = 0): Record<string, number | null> {
   const scores = Object.fromEntries(
-    Object.entries(regimes).filter(([, r]) => !motifExclusion(r)).map(([id, r]) => [id, r.disponible]),
+    Object.entries(regimes).filter(([, r]) => !motifExclusion(r)).map(([id, r]) => [id, netComparable(id, r.disponible, charges)]),
   );
   return Object.fromEntries(Object.keys(regimes).map(id => [id, id in scores ? rangDe(scores, id) : null]));
 }

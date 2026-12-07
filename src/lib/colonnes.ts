@@ -6,7 +6,7 @@ import {
 } from "./calculs";
 import { fmt, pctFr } from "./format";
 import type { LigneDetail } from "./format";
-import { motifExclusion } from "./simulation";
+import { motifExclusion, netComparable } from "./simulation";
 import type { Simulation, Motif } from "./simulation";
 
 export interface Montant { total: number; lignes: LigneDetail[] | null }
@@ -22,6 +22,8 @@ export interface Colonne {
     disponible: number; ir: number; revenuFiscal: number; tmi: number;
     psFoncier?: number; tresorerie?: number; depassePlafond?: boolean; sansActivite?: boolean;
   };
+  // net comparable entre régimes : en micro, les charges d'exploitation sont payées sur le net
+  comparable: number;
   chargesDeductibles: number | null;
   cotisations: Montant;
   psBnc: number;
@@ -74,7 +76,7 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
         ],
       };
 
-  return [
+  const base: Omit<Colonne, "comparable">[] = [
     { key: "sasuPS0", label: "SASU IR", sub: "PS 0%", hypothese: true, r: sasuPS0,
       chargesDeductibles: charges + cesuAnnuel, // aucun loyer versé à PS 0 %
       cotisations: cotisationsSalaire(sasuPS0), psBnc: sasuPS0.ps, is: null, dividendes: null },
@@ -102,13 +104,14 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
       },
       dividendes },
   ];
+  return base.map(c => ({ ...c, comparable: netComparable(c.key, c.r.disponible, charges) }));
 }
 
 // ── Synthèse : le meilleur choix, lisible d'un coup d'œil ─────────────────
 export interface Synthese {
   gagnant: Colonne | null;
   deuxieme: Colonne | null;
-  ecart: number | null;               // net du gagnant − net du deuxième
+  ecart: number | null;               // net comparable du gagnant − celui du deuxième
   gagnantFiable: Colonne | null;      // meilleur scénario qui ne repose pas sur une hypothèse à confirmer
   deuxiemeFiable: Colonne | null;
   ecartFiable: number | null;         // net du meilleur scénario fiable − net du suivant fiable
@@ -118,16 +121,16 @@ export interface Synthese {
 export const nomColonne = (c: Pick<Colonne, "label" | "sub">): string => (c.sub ? `${c.label} ${c.sub}` : c.label);
 
 export function synthetiser(cols: Colonne[]): Synthese {
-  const eligibles = cols.filter(c => !motifExclusion(c.r)).sort((a, b) => b.r.disponible - a.r.disponible);
+  const eligibles = cols.filter(c => !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
   const [gagnant = null, deuxieme = null] = eligibles;
   const [gagnantFiable = null, deuxiemeFiable = null] = eligibles.filter(c => !c.hypothese);
   return {
     gagnant,
     deuxieme,
-    ecart: gagnant && deuxieme ? gagnant.r.disponible - deuxieme.r.disponible : null,
+    ecart: gagnant && deuxieme ? gagnant.comparable - deuxieme.comparable : null,
     gagnantFiable,
     deuxiemeFiable,
-    ecartFiable: gagnantFiable && deuxiemeFiable ? gagnantFiable.r.disponible - deuxiemeFiable.r.disponible : null,
+    ecartFiable: gagnantFiable && deuxiemeFiable ? gagnantFiable.comparable - deuxiemeFiable.comparable : null,
     exclus: cols.flatMap(c => { const motif = motifExclusion(c.r); return motif ? [{ colonne: c, motif }] : []; }),
   };
 }

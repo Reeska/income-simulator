@@ -479,8 +479,8 @@ describe("synthèse du meilleur choix", () => {
   it("le gagnant est le meilleur net parmi les scénarios classables, l'écart est avec le suivant", () => {
     const sy = synthetiser(colonnes());
     expect(sy.gagnant.key).toBe("sasuPS0");
-    expect(sy.deuxieme.r.disponible).toBeLessThanOrEqual(sy.gagnant.r.disponible);
-    expect(sy.ecart).toBeCloseTo(sy.gagnant.r.disponible - sy.deuxieme.r.disponible, 6);
+    expect(sy.deuxieme.comparable).toBeLessThanOrEqual(sy.gagnant.comparable);
+    expect(sy.ecart).toBeCloseTo(sy.gagnant.comparable - sy.deuxieme.comparable, 6);
   });
   it("le gagnant à PS 0 % est signalé comme hypothèse, avec le meilleur choix hors hypothèse", () => {
     const sy = synthetiser(colonnes());
@@ -491,8 +491,8 @@ describe("synthèse du meilleur choix", () => {
   it("le meilleur choix hors hypothèse a son propre écart avec le suivant fiable", () => {
     const sy = synthetiser(colonnes());
     expect(sy.deuxiemeFiable.hypothese).toBeFalsy();
-    expect(sy.ecartFiable).toBeCloseTo(sy.gagnantFiable.r.disponible - sy.deuxiemeFiable.r.disponible, 6);
-    expect(sy.gagnantFiable.r.disponible).toBeGreaterThanOrEqual(sy.deuxiemeFiable.r.disponible);
+    expect(sy.ecartFiable).toBeCloseTo(sy.gagnantFiable.comparable - sy.deuxiemeFiable.comparable, 6);
+    expect(sy.gagnantFiable.comparable).toBeGreaterThanOrEqual(sy.deuxiemeFiable.comparable);
   });
   it("la micro hors plafond est exclue de la synthèse, avec son motif", () => {
     const sy = synthetiser(colonnes());
@@ -507,5 +507,32 @@ describe("synthèse du meilleur choix", () => {
   it("nomColonne assemble libellé et sous-titre", () => {
     expect(nomColonne({ label: "SASU IR", sub: "PS 0%" })).toBe("SASU IR PS 0%");
     expect(nomColonne({ label: "EURL IR", sub: "" })).toBe("EURL IR");
+  });
+});
+
+
+describe("classement sur le net comparable (charges d'exploitation de la micro incluses)", () => {
+  // 153 jours à 530 € : sous le plafond micro, avec 7 000 € de charges d'exploitation
+  const saisie = { ca: 153 * 530, charges: 7000, loyer: 700, cesu: 0, salaireBrut: 0, autresRev: 0, parts: 1, situation: "seul", tauxPS: 0.186 };
+  const ctx = { charges: 7000, salaireBrut: 0, tauxPS: 0.186 };
+
+  it("la micro n'est pas gagnante grâce à des charges qu'elle ne déduit pas", () => {
+    const cols = construireColonnes(simuler(saisie), ctx);
+    const micro = cols.find(c => c.key === "micro");
+    expect(micro.r.disponible).toBeGreaterThan(cols.find(c => c.key === "sasu").r.disponible); // trompeur à lui seul
+    expect(micro.comparable).toBeCloseTo(micro.r.disponible - 7000, 6);
+    const sy = synthetiser(cols);
+    expect(sy.gagnant.key).not.toBe("micro");
+    expect(sy.gagnantFiable.key).toBe("sasuIS");
+    expect(micro.comparable).toBeLessThan(cols.find(c => c.key === "sasu").comparable);
+  });
+  it("le rang des cartes suit le même classement", () => {
+    const sim = simuler(saisie);
+    const rangs = classer({ sasu: sim.sasu, eurl: sim.eurl, micro: sim.micro, sasuIS: sim.sasuIS_best }, 7000);
+    expect(rangs.micro).toBeGreaterThan(rangs.sasu);
+  });
+  it("sans charges d'exploitation, le net comparable égale le net disponible", () => {
+    const cols = construireColonnes(simuler({ ...saisie, charges: 0 }), { ...ctx, charges: 0 });
+    for (const c of cols) expect(c.comparable).toBe(c.r.disponible);
   });
 });

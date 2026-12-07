@@ -7,7 +7,7 @@ import {
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2026";
 import { fmt, pct, irTranches, pctFr } from "./lib/format";
 import { construireColonnes, synthetiser } from "./lib/colonnes";
-import { simuler, netComparable, motifExclusion, classer, meilleur } from "./lib/simulation";
+import { simuler, motifExclusion, classer, meilleur } from "./lib/simulation";
 import { TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET } from "./lib/calculs";
 import { chargerParams, ecrire } from "./lib/storage";
 import {
@@ -87,7 +87,7 @@ export default function Simulator() {
 
   const sasuIS_label  = baremeGagne ? "Barème 2OP" : `PFU ${pctFr(PFU)}`;
 
-  const rangs = classer({ sasu, eurl, micro, sasuIS: sasuIS_best });
+  const rangs = classer({ sasu, eurl, micro, sasuIS: sasuIS_best }, charges);
   const cols = useMemo(() => construireColonnes(sim, { charges, salaireBrut, tauxPS }), [sim, charges, salaireBrut, tauxPS]);
   const synthese = useMemo(() => synthetiser(cols), [cols]);
 
@@ -279,7 +279,7 @@ export default function Simulator() {
           {viewMode === "table" && (() => {
             const dividendes = cols.find(c => c.dividendes)?.dividendes;
             const motifs = cols.map(c => motifExclusion(c.r));
-            const { max: bestDisp, gagne } = meilleur(cols.map(c => c.r), cols.map(c => c.r.disponible));
+            const { max: bestNet, gagne } = meilleur(cols.map(c => c.r), cols.map(c => c.comparable));
             const classesExclues = motifs.map((m, i) => m ? `excl-${i}` : "").filter(Boolean).join(" ");
             return (
               <div className="comp-table-wrap">
@@ -299,48 +299,33 @@ export default function Simulator() {
                   <tbody>
                     <tr className="section-row"><td colSpan={cols.length + 1}>Résultat</td></tr>
                     <tr className="total-row">
-                      <td>Net disponible / an</td>
-                      {cols.map((c, i) => <td key={c.key} className={gagne[i] ? "best" : ""}>{fmt(c.r.disponible)}</td>)}
+                      <td>Net comparable / an</td>
+                      {cols.map((c, i) => <td key={c.key} className={gagne[i] ? "best" : ""}>{fmt(c.comparable)}</td>)}
                     </tr>
                     <tr className="monthly-row">
                       <td>≈ par mois</td>
-                      {cols.map(c => <td key={c.key}>{fmt(c.r.disponible / 12)}</td>)}
+                      {cols.map(c => <td key={c.key}>{fmt(c.comparable / 12)}</td>)}
                     </tr>
                     <tr className="diff-row">
                       <td>vs meilleur</td>
-                      {cols.map((c, i) => <EcartCell key={c.key} exclu={motifs[i]} gagne={gagne[i]} diff={c.r.disponible - bestDisp} />)}
+                      {cols.map((c, i) => <EcartCell key={c.key} exclu={motifs[i]} gagne={gagne[i]} diff={c.comparable - bestNet} />)}
                     </tr>
-                    <tr className="section-row"><td colSpan={cols.length + 1}>Pouvoir d'achat réel</td></tr>
-                    <tr style={{fontSize:"0.78rem", color:"#8493a8"}}>
-                      <td style={{color:"#8493a8", fontSize:"0.82rem"}}>Charges d'exploitation ({fmt(charges)})</td>
-                      {cols.map(c => <td key={c.key} style={{textAlign:"right", color: c.key === "micro" ? "#f87171" : "#94a3b8"}}>
-                        {c.key === "micro" ? `− ${fmt(charges)} sur le net` : "payées par la société"}
-                      </td>)}
-                    </tr>
-                    {(() => {
-                      const netComparables = cols.map(c => netComparable(c.key, c.r.disponible, charges));
-                      const { max: bestNet, gagne: gagneNet } = meilleur(cols.map(c => c.r), netComparables);
-                      return (<>
-                        <tr className="total-row">
-                          <td>Net comparable / an</td>
-                          {cols.map((c, i) => <td key={c.key} className={gagneNet[i] ? "best" : ""}>{fmt(netComparables[i])}</td>)}
-                        </tr>
-                        <tr className="monthly-row">
-                          <td>≈ par mois</td>
-                          {cols.map((c, i) => <td key={c.key}>{fmt(netComparables[i] / 12)}</td>)}
-                        </tr>
-                        <tr className="diff-row">
-                          <td>vs meilleur</td>
-                          {cols.map((c, i) => <EcartCell key={c.key} exclu={motifs[i]} gagne={gagneNet[i]} diff={netComparables[i] - bestNet} />)}
-                        </tr>
-                      </>);
-                    })()}
                     <tr className="toggle-row"><td colSpan={cols.length + 1}>
                       <button type="button" className="toggle-detail" aria-expanded={detail} onClick={() => setDetail(d => !d)}>
                         {detail ? "▾ Masquer le détail du calcul" : "▸ Voir le détail du calcul (revenus, prélèvements, TMI)"}
                       </button>
                     </td></tr>
                     {detail && (<>
+                    <tr className="section-row"><td colSpan={cols.length + 1}>Charges d'exploitation</td></tr>
+                    <tr>
+                      <td>Charges d'exploitation ({fmt(charges)})</td>
+                      {cols.map(c => <td key={c.key} className={c.key === "micro" ? "red" : undefined}>
+                        {c.key === "micro" ? `− ${fmt(charges)} sur le net` : "payées par la société"}
+                      </td>)}
+                    </tr>
+                    <tr><td>Net disponible avant charges d'exploitation</td>
+                      {cols.map(c => <td key={c.key}>{fmt(c.r.disponible)}</td>)}
+                    </tr>
                     <tr className="section-row"><td colSpan={cols.length + 1}>Revenus</td></tr>
                     <tr><td>CA</td>{cols.map(c => <td key={c.key}>{fmt(ca)}</td>)}</tr>
                     <tr><td>Charges déductibles</td>

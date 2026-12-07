@@ -159,15 +159,15 @@ export const Synthese = ({ synthese }) => {
           <div className="synthese-main">
             <span className="synthese-lbl">{reference ? "Meilleur choix hors hypothèse" : "Meilleur net"}</span>
             <strong className="synthese-nom">{nomColonne(principal)}</strong>
-            <span className="synthese-mois-fort">{fmt(principal.r.disponible / 12)} / mois</span>
-            <span className="synthese-val">{fmt(principal.r.disponible)} / an</span>
+            <span className="synthese-mois-fort">{fmt(principal.comparable / 12)} / mois</span>
+            <span className="synthese-val">{fmt(principal.comparable)} / an</span>
             {ecartPrincipal !== null && <span className="synthese-ecart">+ {fmt(ecartPrincipal)} vs {nomColonne(suivant)}</span>}
           </div>
           {reference && (
             <div className="synthese-sub">
               Scénario de référence <span className="hyp-badge" title="Le taux de prélèvements sociaux applicable est à confirmer à la déclaration">hypothèse</span>{" "}
-              <strong>{nomColonne(reference)}</strong> : {fmt(reference.r.disponible / 12)} / mois · {fmt(reference.r.disponible)} / an
-              {" "}(+ {fmt(reference.r.disponible - principal.r.disponible)} si l'hypothèse se confirme)
+              <strong>{nomColonne(reference)}</strong> : {fmt(reference.comparable / 12)} / mois · {fmt(reference.comparable)} / an
+              {" "}(+ {fmt(reference.comparable - principal.comparable)} si l'hypothèse se confirme)
             </div>
           )}
         </>
@@ -177,7 +177,7 @@ export const Synthese = ({ synthese }) => {
           {gagnant ? (
             <>
               <span className="hyp-badge">hypothèse</span>
-              <span className="synthese-mois-fort">{fmt(gagnant.r.disponible / 12)} / mois</span>
+              <span className="synthese-mois-fort">{fmt(gagnant.comparable / 12)} / mois</span>
               <span className="synthese-ecart">Seul scénario classable, et il repose sur une hypothèse à confirmer.</span>
             </>
           ) : (
