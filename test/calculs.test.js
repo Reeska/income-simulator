@@ -428,8 +428,52 @@ describe("H2 — quotient familial plafonné, décote, hauts revenus", () => {
   it("simuler : la situation est prise en compte et exposée", () => {
     const seul   = simuler({ ...BASE, tauxPS: 0.186, situation: "seul" });
     const isole  = simuler({ ...BASE, tauxPS: 0.186, situation: "isole" });
-    expect(seul.foyer).toEqual({ parts: 1.5, situation: "seul" });
+    expect(seul.foyer).toEqual({ parts: 1.5, situation: "seul", alterneSeule: false });
     expect(isole.eurl.ir).toBeLessThan(seul.eurl.ir);
+  });
+});
+
+describe("résidence alternée (garde alternée)", () => {
+  it("parts : moitié pour les enfants en résidence alternée, rang compté après les enfants en résidence exclusive", () => {
+    expect(partsFoyer("isole", 1, 1)).toBe(1.5);    // 1 + 0,25 + case T 0,25
+    expect(partsFoyer("isole", 2, 2)).toBe(1.75);   // 1 + 0,25 + 0,25 + case T 0,25
+    expect(partsFoyer("isole", 2, 1)).toBe(2.25);   // 1 + 0,5 (exclusif) + 0,25 (alterné, 2e rang) + case T 0,5
+    expect(partsFoyer("couple", 1, 1)).toBe(2.25);
+    expect(partsFoyer("couple", 3, 1)).toBe(3.5);   // 2 + 0,5 + 0,5 + 0,5 (alterné, 3e rang)
+    expect(partsFoyer("couple", 3, 3)).toBe(3);     // 2 + 0,25 + 0,25 + 0,5
+    expect(partsFoyer("seul", 1, 1)).toBe(1.25);
+  });
+  it("parts : plus d'enfants alternés que d'enfants ramené au nombre d'enfants, défaut inchangé", () => {
+    expect(partsFoyer("isole", 1, 3)).toBe(1.5);
+    expect(partsFoyer("isole", 1)).toBe(2);
+  });
+  // À 150 000 €, l'avantage des parts dépasse toujours le plafond : impôt = impôt à 1 part − plafond
+  const ref = calcIRDetail(150000, { parts: 1, situation: "seul" }).brut;
+  const brut = f => calcIRDetail(150000, f).brut;
+  it("plafond parent isolé, enfant unique en résidence alternée : 4 262 / 2 = 2 131 €", () => {
+    expect(brut({ parts: 1.5, situation: "isole", alterneSeule: true })).toBeCloseTo(ref - 2131, 2);
+  });
+  it("plafond parent isolé, 2 enfants en résidence alternée : 2 131 + 1 807 / 2", () => {
+    expect(brut({ parts: 1.75, situation: "isole", alterneSeule: true })).toBeCloseTo(ref - 2131 - 903.5, 2);
+  });
+  it("plafond parent isolé, 1 enfant exclusif + 1 alterné : 4 262 + 1 807 / 2", () => {
+    expect(brut({ parts: 2.25, situation: "isole" })).toBeCloseTo(ref - 4262 - 903.5, 2);
+  });
+  it("plafond couple, 1 enfant alterné : 1 807 / 2", () => {
+    const refCouple = calcIRDetail(300000, { parts: 2, situation: "couple" }).brut;
+    expect(calcIRDetail(300000, { parts: 2.25, situation: "couple" }).brut).toBeCloseTo(refCouple - 903.5, 2);
+  });
+  it("simuler : la résidence alternée réduit l'avantage fiscal", () => {
+    const exclusif = simuler({ ...BASE, parts: 2, situation: "isole", tauxPS: 0.186 });
+    const alterne  = simuler({ ...BASE, parts: 1.5, situation: "isole", alterneSeule: true, tauxPS: 0.186 });
+    expect(alterne.foyer).toEqual({ parts: 1.5, situation: "isole", alterneSeule: true });
+    expect(alterne.eurl.ir).toBeGreaterThan(exclusif.eurl.ir);
+  });
+  it("persistance : enfants alternés bornés au nombre d'enfants et pris en compte dans les parts", () => {
+    const m = new Map(Object.entries({ "income-simulator:situation": "isole", "income-simulator:enfants": "1", "income-simulator:alternes": "3" }));
+    const p = chargerParams({ getItem: k => (m.has(k) ? m.get(k) : null), setItem: () => {} });
+    expect(p.alternes).toBe(1);
+    expect(p.parts).toBe(1.5);
   });
 });
 

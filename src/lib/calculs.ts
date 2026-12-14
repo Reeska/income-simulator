@@ -7,23 +7,36 @@ import {
 export { TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER };
 
 // Le foyer peut être un nombre de parts (situation déduite : couple à partir de 2 parts)
-// ou { parts, situation } avec situation = "seul" | "couple" | "isole" (parent isolé).
+// ou { parts, situation, alterneSeule } avec situation = "seul" | "couple" | "isole" (parent isolé)
+// et alterneSeule = tous les enfants sont en résidence alternée (majoration case T réduite de moitié).
 export type Situation = "seul" | "couple" | "isole";
-export type Foyer = number | { parts: number; situation?: Situation };
+export type Foyer = number | { parts: number; situation?: Situation; alterneSeule?: boolean };
 
-export function foyerDe(f: Foyer): { parts: number; situation: Situation } {
+export function foyerDe(f: Foyer): { parts: number; situation: Situation; alterneSeule: boolean } {
   const parts = typeof f === "number" ? f : f.parts;
   const situation = (typeof f === "object" && f.situation) || (parts >= 2 ? "couple" : "seul");
-  return { parts, situation };
+  const alterneSeule = typeof f === "object" && !!f.alterneSeule;
+  return { parts, situation, alterneSeule };
 }
 
-// Nombre de parts selon la situation et le nombre d'enfants à charge (résidence exclusive) :
-// 0,5 part pour chacun des 2 premiers enfants, 1 part à partir du 3e, +0,5 part pour un parent isolé (case T)
-export function partsFoyer(situation: Situation, enfants: number): number {
+// Nombre de parts selon la situation et les enfants à charge (CGI art. 194, BOI-IR-LIQ-10-10-10-30) :
+// - résidence exclusive : 0,5 part pour chacun des 2 premiers enfants, 1 part à partir du 3e ;
+// - résidence alternée : la moitié, soit 0,25 part pour chacun des 2 premiers, 0,5 à partir du 3e ;
+//   le rang se compte après les enfants en résidence exclusive ;
+// - parent isolé (case T) : +0,5 part, ou +0,25 si tous les enfants sont en résidence alternée.
+// `alternes` est le nombre d'enfants, parmi `enfants`, en résidence alternée.
+export function partsFoyer(situation: Situation, enfants: number, alternes = 0): number {
   const base = situation === "couple" ? 2 : 1;
   const n = Math.max(0, Math.floor(enfants));
-  const parEnfants = Math.min(n, 2) * 0.5 + Math.max(0, n - 2);
-  return base + parEnfants + (situation === "isole" && n >= 1 ? 0.5 : 0);
+  const nAlt = Math.min(n, Math.max(0, Math.floor(alternes)));
+  const nExcl = n - nAlt;
+  let parEnfants = 0;
+  for (let rang = 1; rang <= n; rang++) {
+    const pleine = rang <= 2 ? 0.5 : 1;
+    parEnfants += rang <= nExcl ? pleine : pleine / 2;
+  }
+  const caseT = situation === "isole" && n >= 1 ? (nExcl >= 1 ? 0.5 : 0.25) : 0;
+  return base + parEnfants + caseT;
 }
 
 function baremeParts(revenu: number, parts: number) {
@@ -38,7 +51,7 @@ function baremeParts(revenu: number, parts: number) {
 
 // Détail du calcul : barème par parts, plafonnement du quotient familial, décote, CEHR
 export function calcIRDetail(revenuImposable: number, f: Foyer) {
-  const { parts, situation } = foyerDe(f);
+  const { parts, situation, alterneSeule } = foyerDe(f);
   const couple = situation === "couple";
   const partsBase = couple ? 2 : 1;
   const revenu = Math.max(0, revenuImposable);
@@ -46,11 +59,12 @@ export function calcIRDetail(revenuImposable: number, f: Foyer) {
   const irParts = baremeParts(revenu, parts);
   let brut = irParts, plafonnement = 0;
   if (parts > partsBase) {
-    const demiParts = (parts - partsBase) * 2;
-    // Parent isolé : les deux premières demi-parts (case T + 1er enfant) sont plafonnées ensemble
-    const plafond = situation === "isole"
-      ? (demiParts >= 2 ? PLAFOND_ISOLE + (demiParts - 2) * PLAFOND_DEMI_PART : (demiParts / 2) * PLAFOND_ISOLE)
-      : demiParts * PLAFOND_DEMI_PART;
+    const supplement = parts - partsBase;
+    // Parent isolé : la case T et le 1er enfant sont plafonnés ensemble (PLAFOND_ISOLE pour une part entière,
+    // la moitié si tous les enfants sont en résidence alternée : 0,25 + 0,25 part).
+    // Le reste suit le plafond général, au prorata : PLAFOND_DEMI_PART par demi-part, la moitié par quart de part.
+    const partIsole = situation === "isole" ? Math.min(supplement, alterneSeule ? 0.5 : 1) : 0;
+    const plafond = partIsole * PLAFOND_ISOLE + (supplement - partIsole) * 2 * PLAFOND_DEMI_PART;
     const irBase = baremeParts(revenu, partsBase);
     if (irBase - irParts > plafond) { brut = irBase - plafond; plafonnement = brut - irParts; }
   }

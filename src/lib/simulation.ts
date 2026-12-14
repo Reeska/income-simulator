@@ -15,6 +15,7 @@ export type Convention = (typeof CONVENTIONS)[number];
 export interface Saisie {
   ca: number; charges: number; loyer: number; cesu: number; salaireBrut: number;
   autresRev: number; parts: number; situation?: Situation; tauxPS: number;
+  alterneSeule?: boolean;  // tous les enfants en résidence alternée (case T réduite, plafond divisé par 2)
   convention?: Convention; // "loyer" par défaut
   frais?: number;          // frais d'occupation remboursés, au mois (convention gratuite)
 }
@@ -34,7 +35,7 @@ const marque = <T extends object>(r: T, sansActivite: boolean) => Object.assign(
 export function simuler(saisie: Saisie) {
   // Les montants négatifs n'ont pas de sens : ramenés à 0
   const { tauxPS } = saisie;
-  const parts = foyerDe({ parts: saisie.parts, situation: saisie.situation }); // foyer fiscal
+  const parts = foyerDe({ parts: saisie.parts, situation: saisie.situation, alterneSeule: saisie.alterneSeule }); // foyer fiscal
   const [ca, charges, loyer, cesu, salaireBrut, autresRev, frais] = (
     [saisie.ca, saisie.charges, saisie.loyer, saisie.cesu, saisie.salaireBrut, saisie.autresRev, saisie.frais] as number[]
   ).map(v => Math.max(0, v || 0)) as [number, number, number, number, number, number, number];

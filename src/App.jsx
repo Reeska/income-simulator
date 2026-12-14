@@ -27,7 +27,7 @@ const HYPOTHESES = [
   "Micro-entreprise : la sortie du régime suit un dépassement du plafond sur deux années ; ici une seule année est simulée.",
   "SASU à l'IS : résultat après IS intégralement distribué en dividendes.",
   "Quotient familial : plafonnement, décote et contribution sur les hauts revenus appliqués ; plafonds spécifiques (invalidité, ancien combattant, veuf…) ignorés.",
-  "Enfants à charge : résidence exclusive supposée (la garde alternée, qui partage les parts et divise le plafond, n'est pas gérée) ; parts ajustables à la main.",
+  "Enfants à charge : résidence exclusive ou alternée (parts et plafonds divisés par deux, rang compté après les enfants en résidence exclusive) ; parts ajustables à la main. Enfants majeurs rattachés et invalidité non gérés.",
 ];
 
 // Loyer reçu et son abattement : micro-foncier jusqu'à 15 000 €, régime réel supposé sans charge au-delà
@@ -56,6 +56,7 @@ export default function Simulator() {
   const [cesu, setCesu]        = useState(init.cesu);
   const [parts, setParts]      = useState(init.parts);
   const [enfants, setEnfants]  = useState(init.enfants);
+  const [alternes, setAlternes] = useState(init.alternes);
   const [situation, setSituation] = useState(init.situation);
   const [tauxPS, setTauxPS]    = useState(init.tauxPS);
   const [openDetail, setOpenDetail] = useState({ sasu: false, eurl: false, micro: false, sasuIS: false });
@@ -65,21 +66,30 @@ export default function Simulator() {
   const choisirPS = v => { setTauxPS(v); ecrire("tauxPS", v); };
   const choisirConvention = v => { setConvention(v); ecrire("convention", v); };
   // Les parts se déduisent de la situation et des enfants à charge ; elles restent ajustables à la main
-  const majFoyer = (nouvelleSituation, nouveauxEnfants) => {
-    const p = partsFoyer(nouvelleSituation, nouveauxEnfants);
+  const majFoyer = (nouvelleSituation, nouveauxEnfants, nouveauxAlternes) => {
+    const alt = Math.min(nouveauxEnfants, nouveauxAlternes);
+    const p = partsFoyer(nouvelleSituation, nouveauxEnfants, alt);
     setSituation(nouvelleSituation); ecrire("situation", nouvelleSituation);
     setEnfants(nouveauxEnfants); ecrire("enfants", nouveauxEnfants);
+    setAlternes(alt); ecrire("alternes", alt);
     setParts(p); ecrire("parts", p);
   };
-  const choisirSituation = v => majFoyer(v, enfants);
-  const choisirEnfants = n => majFoyer(situation, n);
+  const choisirSituation = v => majFoyer(v, enfants, alternes);
+  const choisirEnfants = n => majFoyer(situation, n, alternes);
+  const choisirAlternes = n => majFoyer(situation, enfants, n);
+  // Détail des parts : base, enfants, case T (réduite de moitié si tous les enfants sont en résidence alternée)
+  const alterneSeule = enfants > 0 && alternes === enfants;
+  const partBase  = situation === "couple" ? 2 : 1;
+  const partCaseT = situation === "isole" && enfants > 0 ? (alterneSeule ? 0.25 : 0.5) : 0;
+  const partsAuto = partsFoyer(situation, enfants, alternes);
+  const fr = n => String(n).replace(".", ",");
 
   const updateTjm = v => { setTjm(v); ecrire("tjm", v); if (v > 0 && jours > 0) { const newCa = v * jours; setCa(newCa); ecrire("ca", newCa); } };
   const updateJours = v => { setJours(v); ecrire("jours", v); if (tjm > 0 && v > 0) { const newCa = tjm * v; setCa(newCa); ecrire("ca", newCa); } };
 
   const sim = useMemo(
-    () => simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, tauxPS, convention, frais }),
-    [ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, tauxPS, convention, frais],
+    () => simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, alterneSeule, tauxPS, convention, frais }),
+    [ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, alterneSeule, tauxPS, convention, frais],
   );
   const {
     foyer, loyerAnnuel, fraisAnnuel, cesuAnnuel, cesuSaisi, loyerSasu, fraisSasu, depasseCesu,
@@ -163,23 +173,34 @@ export default function Simulator() {
                 </div>
               </div>
               <div className="parts-field" style={{ marginTop: "0.75rem" }}>
-                <span className="field-label" id="lbl-enfants">Enfants à charge <span className="hint">résidence exclusive ; 0,5 part pour chacun des 2 premiers, 1 part ensuite</span></span>
+                <span className="field-label" id="lbl-enfants">Enfants à charge <span className="hint">0,5 part pour chacun des 2 premiers, 1 part ensuite · moitié en résidence alternée</span></span>
                 <div className="parts-btns" role="group" aria-labelledby="lbl-enfants">
                   {[0, 1, 2, 3, 4, 5].map(n => (
                     <button key={n} className={`parts-btn${enfants === n ? " active" : ""}`} aria-pressed={enfants === n}
                       onClick={() => choisirEnfants(n)}>{n}</button>
                   ))}
                 </div>
-                <p className="enfants-total" aria-live="polite">= <strong>{String(parts).replace(".", ",")} part{parts > 1 ? "s" : ""} fiscale{parts > 1 ? "s" : ""}</strong>
+                {enfants > 0 && (
+                  <div style={{ marginTop: "0.6rem" }}>
+                    <span className="field-label" id="lbl-alternes">dont en résidence alternée <span className="hint">garde alternée : parts partagées avec l'autre parent</span></span>
+                    <div className="parts-btns" role="group" aria-labelledby="lbl-alternes">
+                      {Array.from({ length: enfants + 1 }, (_, n) => (
+                        <button key={n} className={`parts-btn${alternes === n ? " active" : ""}`} aria-pressed={alternes === n}
+                          onClick={() => choisirAlternes(n)}>{n}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <p className="enfants-total" aria-live="polite">= <strong>{fr(parts)} part{parts > 1 ? "s" : ""} fiscale{parts > 1 ? "s" : ""}</strong>
                   {" "}({situation === "couple" ? "couple : 2" : "1"}
-                  {enfants > 0 ? ` + ${String(partsFoyer(situation, enfants) - (situation === "couple" ? 2 : 1) - (situation === "isole" ? 0.5 : 0)).replace(".", ",")} pour les enfants` : ""}
-                  {situation === "isole" && enfants > 0 ? " + 0,5 case T" : ""})
-                  {parts !== partsFoyer(situation, enfants) && " · ajusté à la main"}
+                  {enfants > 0 ? ` + ${fr(partsAuto - partBase - partCaseT)} pour les enfants` : ""}
+                  {partCaseT > 0 ? ` + ${fr(partCaseT)} case T` : ""})
+                  {parts !== partsAuto && " · ajusté à la main"}
                 </p>
                 <details className="parts-manuel">
                   <summary>Ajuster les parts à la main</summary>
                   <div className="parts-btns" role="group" aria-label="Nombre de parts fiscales">
-                    {[1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6].map(p => (
+                    {[1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3, 3.5, 4, 5, 6].map(p => (
                       <button
                         key={p}
                         className={`parts-btn${parts === p ? " active" : ""}`}
