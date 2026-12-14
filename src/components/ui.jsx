@@ -108,9 +108,11 @@ export const EcartCell = ({ exclu, gagne, diff }) => {
 
 export const MOTIFS = { tresorerie: "Trésorerie négative", plafond: "Plafond dépassé", activite: "Aucune activité" };
 
-export const AlertePlafond = () => (
+export const AlertePlafond = ({ tolere }) => (
   <div className="warn-block">
-    ⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)}) : la micro est exclue du classement. La simulation porte sur une seule année : en pratique, la sortie du régime suit un dépassement sur deux années, avec prorata la première année (règle à confirmer).
+    {tolere
+      ? <>⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)}), déclaré ponctuel : la micro reste classée. Le régime n'est conservé que si le chiffre d'affaires repasse sous le plafond l'année suivante ; deux années consécutives au-dessus entraînent la sortie au 1<sup>er</sup> janvier suivant. L'année de création, le plafond est ajusté au prorata du temps d'activité.</>
+      : <>⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)}) : la micro est exclue du classement, car un dépassement chaque année la rend inaccessible. Un dépassement isolé est toléré (sortie seulement après deux années consécutives) : cochez « dépassement ponctuel » pour la classer.</>}
   </div>
 );
 

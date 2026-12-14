@@ -262,6 +262,20 @@ describe("C3 — micro au-delà du plafond", () => {
     expect(gagne).toEqual([false, false, false, true]);
   });
 
+  it("dépassement déclaré ponctuel : la micro reste classée, avec le drapeau de dépassement", () => {
+    const s = simuler({ ...BASE, ca: 106000, tauxPS: 0.186, depassementPonctuel: true });
+    expect(s.micro.depassePlafond).toBe(true);
+    expect(motifExclusion(s.micro)).toBeNull();
+    const rangs = classer({ sasu: s.sasu, eurl: s.eurl, micro: s.micro, sasuIS: s.sasuIS_best }, 7000);
+    expect(rangs.micro).not.toBeNull();
+    expect(Object.values(rangs).sort()).toEqual([1, 2, 3, 4]);
+  });
+
+  it("dépassement ponctuel sans effet sous le plafond, et exclusion par défaut au-delà", () => {
+    expect(motifExclusion(simuler({ ...BASE, ca: 80000, tauxPS: 0.186, depassementPonctuel: true }).micro)).toBeNull();
+    expect(motifExclusion(simuler({ ...BASE, ca: 106000, tauxPS: 0.186 }).micro)).toBe("plafond");
+  });
+
   it("aucun régime éligible : pas de rang ni de meilleur", () => {
     const r = regimes(106000);
     const ko = { tresorerie: -10, disponible: 1 };
@@ -512,6 +526,8 @@ describe("persistance (localStorage)", () => {
     expect(chargerParams(faux()).parts).toBe(1);   // seul, sans enfant
     expect(chargerParams(faux()).convention).toBe("loyer");
     expect(chargerParams(faux()).chargesMois).toBe(600);
+    expect(chargerParams(faux()).depassementPonctuel).toBe(false);
+    expect(chargerParams(faux({ "income-simulator:depassementPonctuel": "oui" })).depassementPonctuel).toBe(true);
     // reprise de l'ancienne saisie annuelle, puis la saisie mensuelle prime
     expect(chargerParams(faux({ "income-simulator:charges": "7100" })).chargesMois).toBe(591.67);
     expect(chargerParams(faux({ "income-simulator:charges": "7100", "income-simulator:chargesMois": "450" })).chargesMois).toBe(450);

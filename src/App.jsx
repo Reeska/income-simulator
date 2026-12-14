@@ -24,7 +24,7 @@ const HYPOTHESES = [
   "Micro-foncier : abattement de 30 % jusqu'à 15 000 € de loyer (seuil à apprécier sur l'ensemble des revenus fonciers du foyer) ; au-delà, régime réel supposé sans aucune charge, d'où un effet de seuil.",
   "Convention de mise à disposition gratuite : les frais d'occupation remboursés sont supposés réels et justifiés (quote-part des charges du logement), donc déductibles pour la société et non imposables pour le dirigeant.",
   "CESU : seule la part sous le plafond d'exonération est retenue ; l'excédent, soumis à cotisations et IR, n'est pas modélisé.",
-  "Micro-entreprise : la sortie du régime suit un dépassement du plafond sur deux années ; ici une seule année est simulée.",
+  "Micro-entreprise : au-delà du plafond, la micro est exclue du classement, sauf dépassement déclaré ponctuel (la sortie du régime n'intervient qu'après deux années consécutives de dépassement). Prorata du plafond l'année de création non modélisé.",
   "SASU à l'IS : résultat après IS intégralement distribué en dividendes.",
   "Quotient familial : plafonnement, décote et contribution sur les hauts revenus appliqués ; plafonds spécifiques (invalidité, ancien combattant, veuf…) ignorés.",
   "Enfants à charge : résidence exclusive ou alternée (parts et plafonds divisés par deux, rang compté après les enfants en résidence exclusive) ; parts ajustables à la main. Enfants majeurs rattachés et invalidité non gérés.",
@@ -50,6 +50,8 @@ export default function Simulator() {
   const [chargesMois, setChargesMois] = useState(init.chargesMois);
   const charges = chargesMois * 12; // les calculs travaillent à l'année
   const [convention, setConvention] = useState(init.convention);
+  const [depassementPonctuel, setDepassementPonctuel] = useState(init.depassementPonctuel);
+  const choisirDepassement = v => { setDepassementPonctuel(v); ecrire("depassementPonctuel", v ? "oui" : "non"); };
   const [loyer, setLoyer]      = useState(init.loyer);
   const [frais, setFrais]      = useState(init.frais);
   const [salaireBrut, setSal]  = useState(init.salaireBrut);
@@ -89,8 +91,8 @@ export default function Simulator() {
   const updateJours = v => { setJours(v); ecrire("jours", v); if (tjm > 0 && v > 0) { const newCa = tjm * v; setCa(newCa); ecrire("ca", newCa); } };
 
   const sim = useMemo(
-    () => simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, alterneSeule, tauxPS, convention, frais }),
-    [ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, alterneSeule, tauxPS, convention, frais],
+    () => simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, alterneSeule, tauxPS, convention, frais, depassementPonctuel }),
+    [ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, alterneSeule, tauxPS, convention, frais, depassementPonctuel],
   );
   const {
     foyer, loyerAnnuel, fraisAnnuel, cesuAnnuel, cesuSaisi, loyerSasu, fraisSasu, depasseCesu,
@@ -152,6 +154,12 @@ export default function Simulator() {
                     onChange={v => { setCa(v); ecrire("ca", v); setTjm(0); setJours(0); ecrire("tjm",0); ecrire("jours",0); }} />
                   <span className="suffix" aria-hidden="true">€ / an</span>
                 </div>
+                {ca > PLAFOND_MICRO && (
+                  <label className="hint" style={{ display: "flex", gap: "0.5rem", alignItems: "flex-start", marginTop: "0.5rem", cursor: "pointer" }}>
+                    <input type="checkbox" checked={depassementPonctuel} onChange={e => choisirDepassement(e.target.checked)} style={{ marginTop: "0.15rem" }} />
+                    <span>Dépassement ponctuel du plafond micro ({fmt(PLAFOND_MICRO)}) : 1<sup>re</sup> année ou année exceptionnelle. La micro reste alors classée, le régime n'étant perdu qu'après deux années consécutives au-dessus.</span>
+                  </label>
+                )}
               </div>
               </div>
 
@@ -343,6 +351,7 @@ export default function Simulator() {
                           {c.label}{c.sub && <><br /><span style={{fontSize:"0.85rem", opacity:0.75}}>{c.sub}</span></>}
                           {c.hypothese && <><br /><span className="hyp-badge" title="Le taux de prélèvements sociaux applicable est à confirmer à la déclaration">hypothèse</span></>}
                           {motifs[i] && <><br /><span className="warn-badge">⚠ {MOTIFS[motifs[i]]}</span></>}
+                          {!motifs[i] && c.r.depassePlafond && <><br /><span className="warn-badge" title="Dépassement déclaré ponctuel : toléré une année">⚠ Plafond dépassé (ponctuel)</span></>}
                         </th>
                       ))}
                     </tr>
@@ -430,7 +439,7 @@ export default function Simulator() {
                     </>)}
                   </tbody>
                 </table>
-                {micro.depassePlafond && <AlertePlafond />}
+                {micro.depassePlafond && <AlertePlafond tolere={depassementPonctuel} />}
               </div>
             );
           })()}
@@ -550,7 +559,7 @@ export default function Simulator() {
                 { label: autresRev > 0 ? "IR dû à l'activité" : "Impôt IR", value: `− ${fmt(micro.ir)}`, red: true },
                 { label: "= Net disponible", value: fmt(micro.disponible), total: true },
               ]} />
-              {micro.depassePlafond && <AlertePlafond />}
+              {micro.depassePlafond && <AlertePlafond tolere={depassementPonctuel} />}
             </CompareCard>
             {/* SEP 3 */}
             <div className="sep-col">

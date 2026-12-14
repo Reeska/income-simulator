@@ -18,6 +18,9 @@ export interface Saisie {
   alterneSeule?: boolean;  // tous les enfants en résidence alternée (case T réduite, plafond divisé par 2)
   convention?: Convention; // "loyer" par défaut
   frais?: number;          // frais d'occupation remboursés, au mois (convention gratuite)
+  // Micro au-delà du plafond une seule année (1re année, année exceptionnelle) : le régime est conservé,
+  // la sortie n'intervient qu'après deux années consécutives de dépassement
+  depassementPonctuel?: boolean;
 }
 
 // Champs lus pour décider si un scénario est classable
@@ -25,6 +28,7 @@ export interface Classable {
   disponible: number;
   tresorerie?: number;
   depassePlafond?: boolean;
+  depassementTolere?: boolean; // dépassement ponctuel déclaré : la micro reste classée
   sansActivite?: boolean;
 }
 
@@ -56,7 +60,8 @@ export function simuler(saisie: Saisie) {
 
   const sasu          = marque(calcSasu(ca, charges, loyerSasu, cesuAnnuel + fraisSasu, salaireBrut, autresRev, parts, tauxPS), sansActivite);
   const eurl          = marque(calcEurl(ca, charges, loyerAnnuel, exonere, autresRev, parts), sansActivite);
-  const micro         = marque(calcMicro(ca, autresRev, parts), sansActivite);
+  const micro         = Object.assign(marque(calcMicro(ca, autresRev, parts), sansActivite),
+                                      { depassementTolere: !!saisie.depassementPonctuel });
   const sasuIS        = marque(calcSasuIS(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts), sansActivite);
   const sasuIS_bareme = marque(calcSasuIS_bareme(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts), sansActivite);
 
@@ -81,7 +86,7 @@ export function rangDe(scores: Record<string, number>, id: string): number {
 export type Motif = "tresorerie" | "plafond" | "activite";
 export function motifExclusion(r: Classable): Motif | null {
   if (r.tresorerie !== undefined && r.tresorerie < -0.005) return "tresorerie"; // tolérance d'un demi-centime
-  if (r.depassePlafond) return "plafond";         // micro uniquement
+  if (r.depassePlafond && !r.depassementTolere) return "plafond"; // micro uniquement
   if (r.sansActivite) return "activite";           // CA nul : rien à classer
   return null;
 }
