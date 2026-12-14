@@ -20,7 +20,7 @@ export interface Colonne {
   // champs communs à tous les régimes
   r: {
     disponible: number; ir: number; revenuFiscal: number; tmi: number;
-    psFoncier?: number; tresorerie?: number; depassePlafond?: boolean; sansActivite?: boolean;
+    psFoncier?: number; tresorerie?: number; depassePlafond?: boolean; depassementTolere?: boolean; sansActivite?: boolean;
   };
   // net comparable entre régimes : en micro, les charges d'exploitation sont payées sur le net
   comparable: number;
@@ -29,6 +29,9 @@ export interface Colonne {
   psBnc: number;
   is: Montant | null;
   dividendes: (Montant & { libelle: string }) | null;
+  // versé par la société au dirigeant hors rémunération : loyer, frais d'occupation remboursés, CESU
+  recus: Montant;
+  salaireNet: number | null;  // null : régime sans salaire (EURL, micro)
 }
 
 interface Contexte { charges: number; salaireBrut: number; tauxPS: number }
@@ -47,8 +50,18 @@ function cotisationsSalaire(r: { cotisPatronales: number; cotisSalariales: numbe
   };
 }
 
+// Loyer, frais remboursés et CESU reçus par le dirigeant, avec leur détail
+function recusDe(loyer: number, frais: number, cesu: number): Montant {
+  const lignes: LigneDetail[] = [
+    ...(loyer > 0 ? [{ label: "Loyer (revenu foncier imposable)", value: `+ ${fmt(loyer)}` }] : []),
+    ...(frais > 0 ? [{ label: "Frais d'occupation remboursés (exonérés)", value: `+ ${fmt(frais)}` }] : []),
+    ...(cesu > 0 ? [{ label: "CESU (exonérés)", value: `+ ${fmt(cesu)}` }] : []),
+  ];
+  return { total: loyer + frais + cesu, lignes: lignes.length ? lignes : null };
+}
+
 export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
-  const { sasuPS0, sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, cesuAnnuel } = sim;
+  const { sasuPS0, sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, loyerSasu, fraisAnnuel, fraisSasu, cesuAnnuel } = sim;
   const { charges, salaireBrut, tauxPS } = ctx;
 
   const baseIS = Math.min(sasuIS_best.resultatFiscal, IS_PLAFOND);
@@ -78,21 +91,25 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
 
   const base: Omit<Colonne, "comparable">[] = [
     { key: "sasuPS0", label: "SASU IR", sub: "PS 0%", hypothese: true, r: sasuPS0,
-      chargesDeductibles: charges + cesuAnnuel, // aucun loyer versé à PS 0 %
-      cotisations: cotisationsSalaire(sasuPS0), psBnc: sasuPS0.ps, is: null, dividendes: null },
+      chargesDeductibles: charges + cesuAnnuel, // aucune convention de mise à disposition à PS 0 %
+      cotisations: cotisationsSalaire(sasuPS0), psBnc: sasuPS0.ps, is: null, dividendes: null,
+      recus: recusDe(0, 0, cesuAnnuel), salaireNet: sasuPS0.salaireNet },
     { key: "sasu", label: "SASU IR", sub: `PS ${pctFr(tauxPS)}`, r: sasu,
-      chargesDeductibles: charges + loyerAnnuel + cesuAnnuel,
-      cotisations: cotisationsSalaire(sasu), psBnc: sasu.ps, is: null, dividendes: null },
+      chargesDeductibles: charges + loyerSasu + fraisSasu + cesuAnnuel,
+      cotisations: cotisationsSalaire(sasu), psBnc: sasu.ps, is: null, dividendes: null,
+      recus: recusDe(loyerSasu, fraisSasu, cesuAnnuel), salaireNet: sasu.salaireNet },
     { key: "eurl", label: "EURL IR", sub: "", r: eurl,
-      chargesDeductibles: charges + loyerAnnuel + cesuAnnuel,
+      chargesDeductibles: charges + loyerAnnuel + fraisAnnuel + cesuAnnuel,
       cotisations: { total: eurl.cotisTNS, lignes: [{ label: `Cotisations TNS (${pctFr(TNS_SUR_NET)} du net)`, value: moins(eurl.cotisTNS), bold: true, red: true }] },
-      psBnc: 0, is: null, dividendes: null },
+      psBnc: 0, is: null, dividendes: null,
+      recus: recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), salaireNet: null },
     { key: "micro", label: "Micro BNC", sub: "", r: micro,
       chargesDeductibles: null,
       cotisations: { total: micro.cotisSociales, lignes: [{ label: `URSSAF ${pctFr(COTIS_MICRO)} du CA`, value: moins(micro.cotisSociales), bold: true, red: true }] },
-      psBnc: 0, is: null, dividendes: null },
+      psBnc: 0, is: null, dividendes: null,
+      recus: recusDe(0, 0, 0), salaireNet: null },
     { key: "sasuIS", label: "SASU IS", sub: baremeGagne ? "Barème 2OP" : `PFU ${pctFr(PFU)}`, r: sasuIS_best,
-      chargesDeductibles: charges + loyerAnnuel + cesuAnnuel + salaireBrut + sasuIS_best.cotisPatronales,
+      chargesDeductibles: charges + loyerAnnuel + fraisAnnuel + cesuAnnuel + salaireBrut + sasuIS_best.cotisPatronales,
       cotisations: cotisationsSalaire(sasuIS_best), psBnc: 0,
       is: {
         total: sasuIS_best.is,
@@ -102,7 +119,8 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
           { label: "IS total", value: moins(sasuIS_best.is), bold: true, red: true },
         ],
       },
-      dividendes },
+      dividendes,
+      recus: recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), salaireNet: sasuIS_best.salaireNet },
   ];
   return base.map(c => ({ ...c, comparable: netComparable(c.key, c.r.disponible, charges) }));
 }

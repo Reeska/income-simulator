@@ -2,7 +2,6 @@ import { useState, useId } from "react";
 import { PLAFOND_MICRO } from "../lib/calculs";
 import { fmt } from "../lib/format";
 import { nomColonne } from "../lib/colonnes";
-import { motifExclusion } from "../lib/simulation";
 
 export const Tooltip = ({ children, lines }) => {
   const [show, setShow] = useState(false);
@@ -69,80 +68,31 @@ export const Field = ({ label, hint, value, onChange, highlight, prefix = "€",
   );
 };
 
-export const Row = ({ label, value, bold, sub, green, red, blue }) => (
-  <div className={["row", bold&&"bold", sub&&"sub", green&&"green", red&&"red", blue&&"blue"].filter(Boolean).join(" ")}>
-    <span>{label}</span><span>{value}</span>
-  </div>
-);
-
-export const SectionLbl = ({ children, mt }) => (
-  <div className="section-lbl" style={mt ? { marginTop: mt } : {}}>{children}</div>
-);
-
-export const DetailBlock = ({ open, onToggle, children }) => (
-  <div className="detail-block">
-    <button className="detail-toggle" onClick={onToggle} aria-expanded={open}>
-      <span>{open ? "Masquer le détail" : "Voir le détail"}</span>
-      <span className={`detail-arrow${open ? " open" : ""}`}>▾</span>
-    </button>
-    {open && <div className="detail-content">{children}</div>}
-  </div>
-);
-
-// Ligne IR d'une carte ; avec d'autres revenus, montre le calcul différentiel
-export const IrRows = ({ r, parts }) => (
-  <>
-    {r.irSansActivite > 0 && <>
-      <Row label="IR du foyer (autres revenus compris)" value={fmt(r.irFoyer)} sub />
-      <Row label="IR sans l'activité" value={`− ${fmt(r.irSansActivite)}`} sub />
-    </>}
-    <Row label={`${r.irSansActivite > 0 ? "IR dû à l'activité" : "IR"} (${parts} part${parts>1?"s":""})`} value={`− ${fmt(r.ir)}`} red />
-  </>
-);
-
 // Cellule « vs meilleur » ; un scénario exclu n'est pas comparé
 export const EcartCell = ({ exclu, gagne, diff }) => {
   if (exclu) return <td>hors classement</td>;
   return <td className={gagne ? "zero" : "neg"}>{gagne ? "✓ meilleur" : `− ${fmt(Math.abs(diff))}`}</td>;
 };
 
+// Infobulle du badge « hypothèse » (colonne SASU IR à 0 % de prélèvements sociaux)
+export const HYPOTHESE_PS0 = "0 % de prélèvements sociaux sur le bénéfice : position contestée par l'administration, qui applique 18,6 % au président non rémunéré (réponse ministérielle du 02/06/2026)";
+
 export const MOTIFS = { tresorerie: "Trésorerie négative", plafond: "Plafond dépassé", activite: "Aucune activité" };
 
-export const AlertePlafond = () => (
+export const AlertePlafond = ({ tolere }) => (
   <div className="warn-block">
-    ⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)}) : la micro est exclue du classement. La simulation porte sur une seule année : en pratique, la sortie du régime suit un dépassement sur deux années, avec prorata la première année (règle à confirmer).
+    {tolere
+      ? <>⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)}), déclaré ponctuel : la micro reste classée. Le régime n'est conservé que si le chiffre d'affaires repasse sous le plafond l'année suivante ; deux années consécutives au-dessus entraînent la sortie au 1<sup>er</sup> janvier suivant. L'année de création, le plafond est ajusté au prorata du temps d'activité.</>
+      : <>⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)}) : la micro est exclue du classement, car un dépassement chaque année la rend inaccessible. Un dépassement isolé est toléré (sortie seulement après deux années consécutives) : cochez « dépassement ponctuel » pour la classer.</>}
   </div>
 );
 
-export const CompareCard = ({ icon, title, rang, r, children }) => {
-  const motif = motifExclusion(r);
-  return (
-    <div className={`compare-card ${motif ? "excluded" : `rank${rang}`}`}>
-      <div className="compare-header">
-        <span>{icon}</span><h2>{title}</h2>
-        {motif
-          ? <><span className="rank-badge r4">Hors classement</span><span className="warn-badge">⚠ {MOTIFS[motif]}</span></>
-          : <span className={`rank-badge r${rang}`}>#{rang}</span>}
-      </div>
-      {motif === "tresorerie" && <div className="warn-block card-warn">
-        ⚠ La société ne peut pas financer ce scénario : il manque <strong>{fmt(-r.tresorerie)}</strong> (CA − charges − loyer − CESU − salaire − cotisations). Le net ci-dessous n'est pas réalisable.
-      </div>}
-      {children}
-    </div>
-  );
-};
-
-export const NetBlock = ({ rows }) => (
-  <div className="net-block">
-    <div className="net-block-title">③ Net disponible</div>
-    {rows.map((r, i) => (
-      <div key={i} className={["row", r.total&&"total", r.sub&&"sub", r.red&&"red", r.blue&&"blue"].filter(Boolean).join(" ")}>
-        <span>{r.label}</span><span>{r.value}</span>
-      </div>
-    ))}
+// Scénarios que la société ne peut pas financer : le net affiché n'est pas réalisable
+export const AlerteTresorerie = ({ colonnes }) => (
+  <div className="warn-block">
+    ⚠ La société ne peut pas financer {colonnes.map(c => `${nomColonne(c)} (il manque ${fmt(-c.r.tresorerie)})`).join(", ")} : CA − charges − loyer − frais − CESU − salaire − cotisations est négatif. Ce net n'est pas réalisable, le scénario est exclu du classement.
   </div>
 );
-
 
 // Résumé flottant : le meilleur choix reste visible pendant la saisie.
 // Si le gagnant repose sur une hypothèse à confirmer, c'est le meilleur choix hors hypothèse qui est mis en avant.
@@ -165,9 +115,9 @@ export const Synthese = ({ synthese }) => {
           </div>
           {reference && (
             <div className="synthese-sub">
-              Scénario de référence <span className="hyp-badge" title="Le taux de prélèvements sociaux applicable est à confirmer à la déclaration">hypothèse</span>{" "}
+              Scénario de référence <span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span>{" "}
               <strong>{nomColonne(reference)}</strong> : {fmt(reference.comparable / 12)} / mois · {fmt(reference.comparable)} / an
-              {" "}(+ {fmt(reference.comparable - principal.comparable)} si l'hypothèse se confirme)
+              {" "}(+ {fmt(reference.comparable - principal.comparable)}, hypothèse contestée par l'administration)
             </div>
           )}
         </>
@@ -176,7 +126,7 @@ export const Synthese = ({ synthese }) => {
           <strong className="synthese-nom">{gagnant ? nomColonne(gagnant) : "Aucun scénario classable"}</strong>
           {gagnant ? (
             <>
-              <span className="hyp-badge">hypothèse</span>
+              <span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span>
               <span className="synthese-mois-fort">{fmt(gagnant.comparable / 12)} / mois</span>
               <span className="synthese-ecart">Seul scénario classable, et il repose sur une hypothèse à confirmer.</span>
             </>

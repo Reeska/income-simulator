@@ -262,6 +262,20 @@ describe("C3 — micro au-delà du plafond", () => {
     expect(gagne).toEqual([false, false, false, true]);
   });
 
+  it("dépassement déclaré ponctuel : la micro reste classée, avec le drapeau de dépassement", () => {
+    const s = simuler({ ...BASE, ca: 106000, tauxPS: 0.186, depassementPonctuel: true });
+    expect(s.micro.depassePlafond).toBe(true);
+    expect(motifExclusion(s.micro)).toBeNull();
+    const rangs = classer({ sasu: s.sasu, eurl: s.eurl, micro: s.micro, sasuIS: s.sasuIS_best }, 7000);
+    expect(rangs.micro).not.toBeNull();
+    expect(Object.values(rangs).sort()).toEqual([1, 2, 3, 4]);
+  });
+
+  it("dépassement ponctuel sans effet sous le plafond, et exclusion par défaut au-delà", () => {
+    expect(motifExclusion(simuler({ ...BASE, ca: 80000, tauxPS: 0.186, depassementPonctuel: true }).micro)).toBeNull();
+    expect(motifExclusion(simuler({ ...BASE, ca: 106000, tauxPS: 0.186 }).micro)).toBe("plafond");
+  });
+
   it("aucun régime éligible : pas de rang ni de meilleur", () => {
     const r = regimes(106000);
     const ko = { tresorerie: -10, disponible: 1 };
@@ -325,6 +339,76 @@ describe("C5 — prélèvements sociaux sur le loyer perçu", () => {
 });
 
 
+describe("convention de mise à disposition gratuite (frais d'occupation remboursés)", () => {
+  const F = 90.51 * 12;
+  const gratuite = simuler({ ...BASE, convention: "gratuite", frais: 90.51, tauxPS: 0.186 });
+  const aucune   = simuler({ ...BASE, convention: "aucune", frais: 90.51, tauxPS: 0.186 });
+
+  it("le loyer saisi est ignoré, les frais sont annualisés", () => {
+    expect(gratuite.loyerAnnuel).toBe(0);
+    expect(gratuite.fraisAnnuel).toBeCloseTo(F, 6);
+    expect(gratuite.fraisSasu).toBeCloseTo(F, 6);
+  });
+  it("frais déductibles pour la société", () => {
+    expect(gratuite.eurl.bicBrut).toBeCloseTo(106000 - 7000 - 1200 - F, 6);
+    expect(gratuite.sasu.bicFiscal).toBeCloseTo(106000 - 7000 - 1200 - F, 6);
+    expect(gratuite.sasuIS.resultatFiscal).toBeCloseTo(106000 - 7000 - 1200 - F, 6);
+  });
+  it.each(["sasu", "eurl", "sasuIS", "sasuIS_bareme"])("%s : ni revenu foncier ni PS foncier, frais ajoutés au net", id => {
+    expect(gratuite[id].loyerImp).toBe(0);
+    expect(gratuite[id].psFoncier).toBe(0);
+    expect(gratuite[id].disponible).toBeGreaterThan(aucune[id].disponible);
+  });
+  it("EURL : net = BNC net + CESU + frais − IR", () => {
+    const { bicNet, ir, disponible, tresorerie } = gratuite.eurl;
+    expect(disponible).toBeCloseTo(bicNet + 1200 + F - ir, 6);
+    expect(tresorerie).toBeCloseTo(0, 6);
+  });
+  it("SASU IR : les frais ne changent pas la trésorerie avant impôt, ils réduisent l'IR et les PS", () => {
+    expect(gratuite.sasu.tresoAvantIR).toBeCloseTo(aucune.sasu.tresoAvantIR, 6);
+    expect(aucune.sasu.disponible - gratuite.sasu.disponible).toBeLessThan(0);
+    expect(gratuite.sasu.ps).toBeCloseTo(aucune.sasu.ps - F * 0.186, 6);
+  });
+  it("sans convention : ni loyer ni frais, identique à un loyer nul", () => {
+    const loyerNul = simuler({ ...BASE, loyer: 0, tauxPS: 0.186 });
+    expect(aucune.loyerAnnuel).toBe(0);
+    expect(aucune.fraisAnnuel).toBe(0);
+    for (const id of ["sasu", "eurl", "micro", "sasuIS", "sasuIS_bareme", "sasuPS0"]) {
+      expect(aucune[id].disponible).toBeCloseTo(loyerNul[id].disponible, 6);
+    }
+  });
+  it("convention avec loyer (par défaut) : les frais saisis sont ignorés", () => {
+    const parDefaut = simuler({ ...BASE, tauxPS: 0.186 });
+    const avecFrais = simuler({ ...BASE, frais: 90.51, tauxPS: 0.186 });
+    expect(avecFrais.fraisAnnuel).toBe(0);
+    expect(avecFrais.eurl.disponible).toBeCloseTo(parDefaut.eurl.disponible, 6);
+  });
+  it("PS 0 % : pas de frais remboursés en SASU IR, colonne de référence inchangée", () => {
+    expect(simuler({ ...BASE, convention: "gratuite", frais: 90.51, tauxPS: 0 }).fraisSasu).toBe(0);
+    expect(gratuite.sasuPS0.disponible).toBeCloseTo(aucune.sasuPS0.disponible, 6);
+  });
+  it("frais négatifs ramenés à 0", () => {
+    expect(simuler({ ...BASE, convention: "gratuite", frais: -50, tauxPS: 0.186 }).fraisAnnuel).toBe(0);
+  });
+  it("tableau : sommes reçues de la société hors salaire (frais + CESU), sans loyer ni micro", () => {
+    const cols = Object.fromEntries(construireColonnes(gratuite, { charges: 7000, salaireBrut: 0, tauxPS: 0.186 }).map(c => [c.key, c]));
+    expect(cols.eurl.recus.total).toBeCloseTo(F + 1200, 6);
+    expect(cols.eurl.recus.lignes.map(l => l.label)).toEqual(["Frais d'occupation remboursés (exonérés)", "CESU (exonérés)"]);
+    expect(cols.micro.recus).toEqual({ total: 0, lignes: null });
+    expect(cols.sasuPS0.recus.total).toBe(1200);   // ni loyer ni frais à PS 0 %
+    expect(cols.eurl.salaireNet).toBeNull();
+    expect(cols.sasu.salaireNet).toBe(0);
+  });
+  it("tableau : frais inclus dans les charges déductibles", () => {
+    const cols = Object.fromEntries(construireColonnes(gratuite, { charges: 7000, salaireBrut: 0, tauxPS: 0.186 }).map(c => [c.key, c]));
+    expect(cols.sasu.chargesDeductibles).toBeCloseTo(7000 + F + 1200, 6);
+    expect(cols.eurl.chargesDeductibles).toBeCloseTo(7000 + F + 1200, 6);
+    expect(cols.sasuIS.chargesDeductibles).toBeCloseTo(7000 + F + 1200, 6);
+    expect(cols.sasuPS0.chargesDeductibles).toBe(7000 + 1200);
+  });
+});
+
+
 describe("H2 — quotient familial plafonné, décote, hauts revenus", () => {
   it("plafonnement : l'avantage d'une demi-part supplémentaire est limité à 1 807 €", () => {
     const d = calcIRDetail(95280, { parts: 1.5, situation: "seul" });
@@ -367,8 +451,52 @@ describe("H2 — quotient familial plafonné, décote, hauts revenus", () => {
   it("simuler : la situation est prise en compte et exposée", () => {
     const seul   = simuler({ ...BASE, tauxPS: 0.186, situation: "seul" });
     const isole  = simuler({ ...BASE, tauxPS: 0.186, situation: "isole" });
-    expect(seul.foyer).toEqual({ parts: 1.5, situation: "seul" });
+    expect(seul.foyer).toEqual({ parts: 1.5, situation: "seul", alterneSeule: false });
     expect(isole.eurl.ir).toBeLessThan(seul.eurl.ir);
+  });
+});
+
+describe("résidence alternée (garde alternée)", () => {
+  it("parts : moitié pour les enfants en résidence alternée, rang compté après les enfants en résidence exclusive", () => {
+    expect(partsFoyer("isole", 1, 1)).toBe(1.5);    // 1 + 0,25 + case T 0,25
+    expect(partsFoyer("isole", 2, 2)).toBe(1.75);   // 1 + 0,25 + 0,25 + case T 0,25
+    expect(partsFoyer("isole", 2, 1)).toBe(2.25);   // 1 + 0,5 (exclusif) + 0,25 (alterné, 2e rang) + case T 0,5
+    expect(partsFoyer("couple", 1, 1)).toBe(2.25);
+    expect(partsFoyer("couple", 3, 1)).toBe(3.5);   // 2 + 0,5 + 0,5 + 0,5 (alterné, 3e rang)
+    expect(partsFoyer("couple", 3, 3)).toBe(3);     // 2 + 0,25 + 0,25 + 0,5
+    expect(partsFoyer("seul", 1, 1)).toBe(1.25);
+  });
+  it("parts : plus d'enfants alternés que d'enfants ramené au nombre d'enfants, défaut inchangé", () => {
+    expect(partsFoyer("isole", 1, 3)).toBe(1.5);
+    expect(partsFoyer("isole", 1)).toBe(2);
+  });
+  // À 150 000 €, l'avantage des parts dépasse toujours le plafond : impôt = impôt à 1 part − plafond
+  const ref = calcIRDetail(150000, { parts: 1, situation: "seul" }).brut;
+  const brut = f => calcIRDetail(150000, f).brut;
+  it("plafond parent isolé, enfant unique en résidence alternée : 4 262 / 2 = 2 131 €", () => {
+    expect(brut({ parts: 1.5, situation: "isole", alterneSeule: true })).toBeCloseTo(ref - 2131, 2);
+  });
+  it("plafond parent isolé, 2 enfants en résidence alternée : 2 131 + 1 807 / 2", () => {
+    expect(brut({ parts: 1.75, situation: "isole", alterneSeule: true })).toBeCloseTo(ref - 2131 - 903.5, 2);
+  });
+  it("plafond parent isolé, 1 enfant exclusif + 1 alterné : 4 262 + 1 807 / 2", () => {
+    expect(brut({ parts: 2.25, situation: "isole" })).toBeCloseTo(ref - 4262 - 903.5, 2);
+  });
+  it("plafond couple, 1 enfant alterné : 1 807 / 2", () => {
+    const refCouple = calcIRDetail(300000, { parts: 2, situation: "couple" }).brut;
+    expect(calcIRDetail(300000, { parts: 2.25, situation: "couple" }).brut).toBeCloseTo(refCouple - 903.5, 2);
+  });
+  it("simuler : la résidence alternée réduit l'avantage fiscal", () => {
+    const exclusif = simuler({ ...BASE, parts: 2, situation: "isole", tauxPS: 0.186 });
+    const alterne  = simuler({ ...BASE, parts: 1.5, situation: "isole", alterneSeule: true, tauxPS: 0.186 });
+    expect(alterne.foyer).toEqual({ parts: 1.5, situation: "isole", alterneSeule: true });
+    expect(alterne.eurl.ir).toBeGreaterThan(exclusif.eurl.ir);
+  });
+  it("persistance : enfants alternés bornés au nombre d'enfants et pris en compte dans les parts", () => {
+    const m = new Map(Object.entries({ "income-simulator:situation": "isole", "income-simulator:enfants": "1", "income-simulator:alternes": "3" }));
+    const p = chargerParams({ getItem: k => (m.has(k) ? m.get(k) : null), setItem: () => {} });
+    expect(p.alternes).toBe(1);
+    expect(p.parts).toBe(1.5);
   });
 });
 
@@ -394,6 +522,8 @@ describe("persistance (localStorage)", () => {
   it("valeurs énumérées validées", () => {
     expect(lire("situation", "seul", faux({ "income-simulator:situation": "couple" }))).toBe("couple");
     expect(lire("situation", "seul", faux({ "income-simulator:situation": "autre" }))).toBe("seul");
+    expect(lire("convention", "loyer", faux({ "income-simulator:convention": "gratuite" }))).toBe("gratuite");
+    expect(lire("convention", "loyer", faux({ "income-simulator:convention": "autre" }))).toBe("loyer");
   });
   it("sans stockage disponible, aucune erreur", () => {
     expect(lire("loyer", 700, null)).toBe(700);
@@ -403,6 +533,17 @@ describe("persistance (localStorage)", () => {
     const p = chargerParams(faux({ "income-simulator:tjm": "600", "income-simulator:jours": "180" }));
     expect(p.ca).toBe(108000);
     expect(chargerParams(faux()).parts).toBe(1);   // seul, sans enfant
+    expect(chargerParams(faux()).convention).toBe("loyer");
+    expect(chargerParams(faux()).chargesMois).toBe(600);
+    expect(chargerParams(faux()).salaireMois).toBe(0);
+    expect(chargerParams(faux({ "income-simulator:sal": "40000" })).salaireMois).toBe(3333.33);
+    expect(chargerParams(faux({ "income-simulator:sal": "40000", "income-simulator:salMois": "400" })).salaireMois).toBe(400);
+    expect(chargerParams(faux()).depassementPonctuel).toBe(false);
+    expect(chargerParams(faux({ "income-simulator:depassementPonctuel": "oui" })).depassementPonctuel).toBe(true);
+    // reprise de l'ancienne saisie annuelle, puis la saisie mensuelle prime
+    expect(chargerParams(faux({ "income-simulator:charges": "7100" })).chargesMois).toBe(591.67);
+    expect(chargerParams(faux({ "income-simulator:charges": "7100", "income-simulator:chargesMois": "450" })).chargesMois).toBe(450);
+    expect(chargerParams(faux()).frais).toBe(0);
     expect(chargerParams(faux({ "income-simulator:situation": "couple", "income-simulator:enfants": "2" })).parts).toBe(3);
   });
 });
