@@ -390,6 +390,15 @@ describe("convention de mise à disposition gratuite (frais d'occupation rembour
   it("frais négatifs ramenés à 0", () => {
     expect(simuler({ ...BASE, convention: "gratuite", frais: -50, tauxPS: 0.186 }).fraisAnnuel).toBe(0);
   });
+  it("tableau : sommes reçues de la société hors salaire (frais + CESU), sans loyer ni micro", () => {
+    const cols = Object.fromEntries(construireColonnes(gratuite, { charges: 7000, salaireBrut: 0, tauxPS: 0.186 }).map(c => [c.key, c]));
+    expect(cols.eurl.recus.total).toBeCloseTo(F + 1200, 6);
+    expect(cols.eurl.recus.lignes.map(l => l.label)).toEqual(["Frais d'occupation remboursés (exonérés)", "CESU (exonérés)"]);
+    expect(cols.micro.recus).toEqual({ total: 0, lignes: null });
+    expect(cols.sasuPS0.recus.total).toBe(1200);   // ni loyer ni frais à PS 0 %
+    expect(cols.eurl.salaireNet).toBeNull();
+    expect(cols.sasu.salaireNet).toBe(0);
+  });
   it("tableau : frais inclus dans les charges déductibles", () => {
     const cols = Object.fromEntries(construireColonnes(gratuite, { charges: 7000, salaireBrut: 0, tauxPS: 0.186 }).map(c => [c.key, c]));
     expect(cols.sasu.chargesDeductibles).toBeCloseTo(7000 + F + 1200, 6);
