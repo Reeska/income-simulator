@@ -13,7 +13,7 @@ type Stockage = Pick<Storage, "getItem" | "setItem"> | null;
 
 // [min, max] pour les nombres ; liste pour les valeurs énumérées
 const REGLES: Record<string, readonly [number, number] | readonly string[]> = {
-  tjm: [0, 100000], jours: [0, 366], ca: [0, 1e8], charges: [0, 1e8], loyer: [0, 1e6],
+  tjm: [0, 100000], jours: [0, 366], ca: [0, 1e8], charges: [0, 1e8], chargesMois: [0, 1e7], loyer: [0, 1e6],
   sal: [0, 1e8], autres: [0, 1e8], cesu: [0, 1e6], frais: [0, 1e6], parts: [1, 10], enfants: [0, 10], alternes: [0, 10], tauxPS: [0, 0.3],
   situation: SITUATIONS, convention: CONVENTIONS,
 };
@@ -50,7 +50,8 @@ export function chargerParams(store: Stockage = stockage()) {
   return {
     ca:          (tjm > 0 && jours > 0) ? tjm * jours : lire("ca", 95400, store),
     tjm, jours,
-    charges:     lire("charges", 7000, store),
+    // Charges saisies au mois depuis 12/2026 : l'ancienne valeur annuelle (clé "charges") est reprise ÷ 12
+    chargesMois: lire("chargesMois", Math.round(lire("charges", 7200, store) / 12 * 100) / 100, store),
     convention:  lire("convention", "loyer", store) as Convention,
     loyer:       lire("loyer", 700, store),
     frais:       lire("frais", 0, store),

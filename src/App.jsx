@@ -47,7 +47,8 @@ export default function Simulator() {
   const [ca, setCa]            = useState(init.ca);
   const [tjm, setTjm]          = useState(init.tjm);
   const [jours, setJours]      = useState(init.jours);
-  const [charges, setCharges]  = useState(init.charges);
+  const [chargesMois, setChargesMois] = useState(init.chargesMois);
+  const charges = chargesMois * 12; // les calculs travaillent à l'année
   const [convention, setConvention] = useState(init.convention);
   const [loyer, setLoyer]      = useState(init.loyer);
   const [frais, setFrais]      = useState(init.frais);
@@ -219,10 +220,10 @@ export default function Simulator() {
               <div className="group-note">Options sans effet sur la micro-entreprise.</div>
               <Field
                 label="Charges d'exploitation"
-                hint="Dépenses annuelles récurrentes (repas, logiciels, assurance, comptable…), matériel au prorata de son amortissement · hors rémunération, CESU et bureau à domicile · déductibles SASU & EURL"
-                value={charges}
-                suffix="€ / an"
-                onChange={update(setCharges, "charges")}
+                hint="Dépenses récurrentes (repas, logiciels, assurance, comptable…), matériel au prorata de son amortissement · hors rémunération, CESU et bureau à domicile · multipliées par 12 automatiquement · déductibles SASU & EURL"
+                value={chargesMois}
+                suffix="€ / mois"
+                onChange={update(setChargesMois, "chargesMois")}
               />
               <Field
                 label="Salaire brut président (SASU uniquement)"

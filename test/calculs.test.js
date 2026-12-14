@@ -511,6 +511,10 @@ describe("persistance (localStorage)", () => {
     expect(p.ca).toBe(108000);
     expect(chargerParams(faux()).parts).toBe(1);   // seul, sans enfant
     expect(chargerParams(faux()).convention).toBe("loyer");
+    expect(chargerParams(faux()).chargesMois).toBe(600);
+    // reprise de l'ancienne saisie annuelle, puis la saisie mensuelle prime
+    expect(chargerParams(faux({ "income-simulator:charges": "7100" })).chargesMois).toBe(591.67);
+    expect(chargerParams(faux({ "income-simulator:charges": "7100", "income-simulator:chargesMois": "450" })).chargesMois).toBe(450);
     expect(chargerParams(faux()).frais).toBe(0);
     expect(chargerParams(faux({ "income-simulator:situation": "couple", "income-simulator:enfants": "2" })).parts).toBe(3);
   });
