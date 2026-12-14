@@ -48,7 +48,7 @@ function cotisationsSalaire(r: { cotisPatronales: number; cotisSalariales: numbe
 }
 
 export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
-  const { sasuPS0, sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, cesuAnnuel } = sim;
+  const { sasuPS0, sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, loyerSasu, fraisAnnuel, fraisSasu, cesuAnnuel } = sim;
   const { charges, salaireBrut, tauxPS } = ctx;
 
   const baseIS = Math.min(sasuIS_best.resultatFiscal, IS_PLAFOND);
@@ -78,13 +78,13 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
 
   const base: Omit<Colonne, "comparable">[] = [
     { key: "sasuPS0", label: "SASU IR", sub: "PS 0%", hypothese: true, r: sasuPS0,
-      chargesDeductibles: charges + cesuAnnuel, // aucun loyer versé à PS 0 %
+      chargesDeductibles: charges + cesuAnnuel, // aucune convention de mise à disposition à PS 0 %
       cotisations: cotisationsSalaire(sasuPS0), psBnc: sasuPS0.ps, is: null, dividendes: null },
     { key: "sasu", label: "SASU IR", sub: `PS ${pctFr(tauxPS)}`, r: sasu,
-      chargesDeductibles: charges + loyerAnnuel + cesuAnnuel,
+      chargesDeductibles: charges + loyerSasu + fraisSasu + cesuAnnuel,
       cotisations: cotisationsSalaire(sasu), psBnc: sasu.ps, is: null, dividendes: null },
     { key: "eurl", label: "EURL IR", sub: "", r: eurl,
-      chargesDeductibles: charges + loyerAnnuel + cesuAnnuel,
+      chargesDeductibles: charges + loyerAnnuel + fraisAnnuel + cesuAnnuel,
       cotisations: { total: eurl.cotisTNS, lignes: [{ label: `Cotisations TNS (${pctFr(TNS_SUR_NET)} du net)`, value: moins(eurl.cotisTNS), bold: true, red: true }] },
       psBnc: 0, is: null, dividendes: null },
     { key: "micro", label: "Micro BNC", sub: "", r: micro,
@@ -92,7 +92,7 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
       cotisations: { total: micro.cotisSociales, lignes: [{ label: `URSSAF ${pctFr(COTIS_MICRO)} du CA`, value: moins(micro.cotisSociales), bold: true, red: true }] },
       psBnc: 0, is: null, dividendes: null },
     { key: "sasuIS", label: "SASU IS", sub: baremeGagne ? "Barème 2OP" : `PFU ${pctFr(PFU)}`, r: sasuIS_best,
-      chargesDeductibles: charges + loyerAnnuel + cesuAnnuel + salaireBrut + sasuIS_best.cotisPatronales,
+      chargesDeductibles: charges + loyerAnnuel + fraisAnnuel + cesuAnnuel + salaireBrut + sasuIS_best.cotisPatronales,
       cotisations: cotisationsSalaire(sasuIS_best), psBnc: 0,
       is: {
         total: sasuIS_best.is,

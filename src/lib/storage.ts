@@ -1,4 +1,6 @@
 import { partsFoyer } from "./calculs";
+import { CONVENTIONS } from "./simulation";
+import type { Convention } from "./simulation";
 
 // Persistance des saisies dans le localStorage, avec validation à la lecture.
 // Les clés sont préfixées : le localStorage est partagé par tout le domaine *.github.io.
@@ -12,8 +14,8 @@ type Stockage = Pick<Storage, "getItem" | "setItem"> | null;
 // [min, max] pour les nombres ; liste pour les valeurs énumérées
 const REGLES: Record<string, readonly [number, number] | readonly string[]> = {
   tjm: [0, 100000], jours: [0, 366], ca: [0, 1e8], charges: [0, 1e8], loyer: [0, 1e6],
-  sal: [0, 1e8], autres: [0, 1e8], cesu: [0, 1e6], parts: [1, 10], enfants: [0, 10], tauxPS: [0, 0.3],
-  situation: SITUATIONS,
+  sal: [0, 1e8], autres: [0, 1e8], cesu: [0, 1e6], frais: [0, 1e6], parts: [1, 10], enfants: [0, 10], tauxPS: [0, 0.3],
+  situation: SITUATIONS, convention: CONVENTIONS,
 };
 
 function stockage(): Stockage {
@@ -48,7 +50,9 @@ export function chargerParams(store: Stockage = stockage()) {
     ca:          (tjm > 0 && jours > 0) ? tjm * jours : lire("ca", 95400, store),
     tjm, jours,
     charges:     lire("charges", 7000, store),
+    convention:  lire("convention", "loyer", store) as Convention,
     loyer:       lire("loyer", 700, store),
+    frais:       lire("frais", 0, store),
     salaireBrut: lire("sal", 0, store),
     autresRev:   lire("autres", 0, store),
     cesu:        lire("cesu", 100, store),

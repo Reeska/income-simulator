@@ -22,6 +22,7 @@ const HYPOTHESES = [
   "Prélèvements sociaux des BNC sans CSG déductible ; CFE, frais comptables et réserve légale avant dividendes ignorés.",
   "Déduction de 10 % sur les salaires, avec minimum et plafond légaux.",
   "Micro-foncier : abattement de 30 % jusqu'à 15 000 € de loyer (seuil à apprécier sur l'ensemble des revenus fonciers du foyer) ; au-delà, régime réel supposé sans aucune charge, d'où un effet de seuil.",
+  "Convention de mise à disposition gratuite : les frais d'occupation remboursés sont supposés réels et justifiés (quote-part des charges du logement), donc déductibles pour la société et non imposables pour le dirigeant.",
   "CESU : seule la part sous le plafond d'exonération est retenue ; l'excédent, soumis à cotisations et IR, n'est pas modélisé.",
   "Micro-entreprise : la sortie du régime suit un dépassement du plafond sur deux années ; ici une seule année est simulée.",
   "SASU à l'IS : résultat après IS intégralement distribué en dividendes.",
@@ -47,7 +48,9 @@ export default function Simulator() {
   const [tjm, setTjm]          = useState(init.tjm);
   const [jours, setJours]      = useState(init.jours);
   const [charges, setCharges]  = useState(init.charges);
+  const [convention, setConvention] = useState(init.convention);
   const [loyer, setLoyer]      = useState(init.loyer);
+  const [frais, setFrais]      = useState(init.frais);
   const [salaireBrut, setSal]  = useState(init.salaireBrut);
   const [autresRev, setAutres] = useState(init.autresRev);
   const [cesu, setCesu]        = useState(init.cesu);
@@ -60,6 +63,7 @@ export default function Simulator() {
 
   const update = (setter, key) => v => { setter(v); ecrire(key, v); };
   const choisirPS = v => { setTauxPS(v); ecrire("tauxPS", v); };
+  const choisirConvention = v => { setConvention(v); ecrire("convention", v); };
   // Les parts se déduisent de la situation et des enfants à charge ; elles restent ajustables à la main
   const majFoyer = (nouvelleSituation, nouveauxEnfants) => {
     const p = partsFoyer(nouvelleSituation, nouveauxEnfants);
@@ -74,11 +78,11 @@ export default function Simulator() {
   const updateJours = v => { setJours(v); ecrire("jours", v); if (tjm > 0 && v > 0) { const newCa = tjm * v; setCa(newCa); ecrire("ca", newCa); } };
 
   const sim = useMemo(
-    () => simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, tauxPS }),
-    [ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, tauxPS],
+    () => simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, tauxPS, convention, frais }),
+    [ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, tauxPS, convention, frais],
   );
   const {
-    foyer, loyerAnnuel, cesuAnnuel, cesuSaisi, loyerSasu, depasseCesu,
+    foyer, loyerAnnuel, fraisAnnuel, cesuAnnuel, cesuSaisi, loyerSasu, fraisSasu, depasseCesu,
     sasu, eurl, micro, sasuIS_best, baremeGagne,
   } = sim;
 
@@ -194,7 +198,7 @@ export default function Simulator() {
               <div className="group-note">Options sans effet sur la micro-entreprise.</div>
               <Field
                 label="Charges d'exploitation"
-                hint="Hors rémunération et loyer bureau — déductibles SASU & EURL"
+                hint="Hors rémunération et bureau à domicile — déductibles SASU & EURL"
                 value={charges}
                 suffix="€ / an"
                 onChange={update(setCharges, "charges")}
@@ -209,18 +213,43 @@ export default function Simulator() {
 
               {/* Convention de mise à disposition */}
               <div className="loyer-card">
-                <div className="loyer-card-title">🏠 Convention de mise à disposition — bureau à domicile</div>
-                <Field
-                  label="Loyer mensuel versé par la société"
-                  hint="Surface bureau ÷ surface totale × loyer mensuel · multiplié par 12 automatiquement"
-                  value={loyer}
-                  suffix="€ / mois"
-                  onChange={update(setLoyer, "loyer")}
-                  highlight
-                />
-                <div className="loyer-note">
-                  Ce loyer est une <strong>charge déductible</strong> pour la société (SASU & EURL) et un <strong>revenu foncier imposable</strong> pour vous personnellement — en SASU IR, EURL et SASU IS (pas en micro).
+                <div className="loyer-card-title" id="lbl-convention">🏠 Convention de mise à disposition — bureau à domicile</div>
+                <div className="parts-btns" role="group" aria-labelledby="lbl-convention" style={{ marginBottom: "0.75rem" }}>
+                  {[["aucune", "Aucune"], ["gratuite", "Gratuite", "frais remboursés"], ["loyer", "Avec loyer"]].map(([v, titre, detail]) => (
+                    <button key={v} className={`parts-btn${convention === v ? " active" : ""}`} aria-pressed={convention === v}
+                      onClick={() => choisirConvention(v)}
+                    >{titre}{detail && <span style={{fontSize:"0.65rem", display:"block", opacity:1}}>{detail}</span>}</button>
+                  ))}
                 </div>
+                {convention === "loyer" && <>
+                  <Field
+                    label="Loyer mensuel versé par la société"
+                    hint="Surface bureau ÷ surface totale × loyer mensuel · multiplié par 12 automatiquement"
+                    value={loyer}
+                    suffix="€ / mois"
+                    onChange={update(setLoyer, "loyer")}
+                    highlight
+                  />
+                  <div className="loyer-note">
+                    Ce loyer est une <strong>charge déductible</strong> pour la société (SASU & EURL) et un <strong>revenu foncier imposable</strong> pour vous personnellement — en SASU IR, EURL et SASU IS (pas en micro).
+                  </div>
+                </>}
+                {convention === "gratuite" && <>
+                  <Field
+                    label="Frais d'occupation remboursés par la société"
+                    hint="Quote-part bureau des charges réelles (énergie, internet, assurance…) · multipliée par 12 automatiquement"
+                    value={frais}
+                    suffix="€ / mois"
+                    onChange={update(setFrais, "frais")}
+                    highlight
+                  />
+                  <div className="loyer-note">
+                    Bureau mis à disposition sans loyer : la société rembourse les <strong>frais réels</strong> sur justificatifs. Charge déductible pour la société, <strong>non imposable</strong> pour vous (ni revenu foncier, ni prélèvements sociaux).
+                  </div>
+                </>}
+                {convention === "aucune" && (
+                  <div className="loyer-note">La société ne prend en charge aucun frais lié au bureau à domicile.</div>
+                )}
               </div>
 
               {/* CESU */}
@@ -394,12 +423,13 @@ export default function Simulator() {
                 <div className="lbl">Net disponible / an</div>
                 <div className="monthly">≈ {fmt(sasu.disponible / 12)} / mois</div>
               </div>
-              {loyerAnnuel > 0 && tauxPS === 0 && <div className="info-note" style={{marginBottom:"0.5rem"}}>⚠️ Loyer non déduit : la convention de mise à disposition n'est pas applicable sans activité professionnelle (PS = 0%).</div>}
+              {loyerAnnuel + fraisAnnuel > 0 && tauxPS === 0 && <div className="info-note" style={{marginBottom:"0.5rem"}}>⚠️ {loyerAnnuel > 0 ? "Loyer non déduit" : "Frais d'occupation non remboursés"} : la convention de mise à disposition n'est pas applicable sans activité professionnelle (PS = 0%).</div>}
               <DetailBlock open={openDetail.sasu} onToggle={() => toggleDetail("sasu")}>
               <SectionLbl>① Base imposable IR (BNC fiscal)</SectionLbl>
               <Row label="CA" value={fmt(ca)} />
               <Row label="Charges d'exploitation" value={`− ${fmt(charges)}`} sub />
               {loyerSasu > 0 && <Row label="Loyer bureau (charge déductible)" value={`− ${fmt(loyerSasu)}`} sub />}
+              {fraisSasu > 0 && <Row label="Frais d'occupation remboursés (déductibles)" value={`− ${fmt(fraisSasu)}`} sub />}
               {cesuAnnuel > 0 && <Row label="CESU (charge déductible)" value={`− ${fmt(cesuAnnuel)}`} sub />}
               <Row label="BNC imposable" value={fmt(sasu.bicFiscal)} bold />
               <LoyerRows loyer={loyerSasu} />
@@ -444,6 +474,7 @@ export default function Simulator() {
               <Row label="CA" value={fmt(ca)} />
               <Row label="Charges d'exploitation" value={`− ${fmt(charges)}`} sub />
               {loyerAnnuel > 0 && <Row label="Loyer bureau (charge société)" value={`− ${fmt(loyerAnnuel)}`} sub />}
+              {fraisAnnuel > 0 && <Row label="Frais d'occupation remboursés (charge société)" value={`− ${fmt(fraisAnnuel)}`} sub />}
               {cesuAnnuel > 0 && <Row label="CESU préfinancés (charge société)" value={`− ${fmt(cesuAnnuel)}`} sub />}
               <Row label="BNC brut" value={fmt(eurl.bicBrut)} bold />
               <Row label={`Cotisations TNS (~${pctFr(TNS_SUR_NET)} du net)`} value={`− ${fmt(eurl.cotisTNS)}`} sub />
@@ -460,6 +491,7 @@ export default function Simulator() {
               <NetBlock rows={[
                 { label: "BNC net", value: fmt(eurl.bicNet) },
                 ...(loyerAnnuel > 0 ? [{ label: "Loyer reçu (trésorerie)", value: `+ ${fmt(loyerAnnuel)}`, blue: true }] : []),
+                ...(fraisAnnuel > 0 ? [{ label: "Frais d'occupation remboursés (exonérés)", value: `+ ${fmt(fraisAnnuel)}`, green: true }] : []),
                 ...(cesuAnnuel > 0 ? [{ label: "CESU reçus (exonérés)", value: `+ ${fmt(cesuAnnuel)}`, green: true }] : []),
                 ...(eurl.psFoncier > 0 ? [{ label: "PS sur revenus fonciers", value: `− ${fmt(eurl.psFoncier)}`, red: true }] : []),
                 { label: autresRev > 0 ? "IR dû à l'activité" : "Impôt IR", value: `− ${fmt(eurl.ir)}`, red: true },
@@ -516,6 +548,7 @@ export default function Simulator() {
               <Row label="CA" value={fmt(ca)} />
               <Row label="Charges d'exploitation" value={`− ${fmt(charges)}`} sub />
               {loyerAnnuel > 0 && <Row label="Loyer bureau (déductible)" value={`− ${fmt(loyerAnnuel)}`} sub />}
+              {fraisAnnuel > 0 && <Row label="Frais d'occupation remboursés (déductibles)" value={`− ${fmt(fraisAnnuel)}`} sub />}
               {cesuAnnuel > 0 && <Row label="CESU (déductible)" value={`− ${fmt(cesuAnnuel)}`} sub />}
               <Row label="Salaire brut président (déductible)" value={`− ${fmt(salaireBrut)}`} sub />
               <Row label={`Cotisations patronales (~${pctFr(TAUX_PATRONAL)})`} value={`− ${fmt(sasuIS_best.cotisPatronales)}`} sub />
@@ -553,6 +586,7 @@ export default function Simulator() {
                 { label: "Salaire net", value: fmt(sasuIS_best.salaireNet) },
                 { label: baremeGagne ? "Dividendes nets (après PS)" : "Dividendes nets (après PFU)", value: `+ ${fmt(sasuIS_best.dividendesNets)}` },
                 ...(loyerAnnuel > 0 ? [{ label: "Loyer reçu (trésorerie)", value: `+ ${fmt(loyerAnnuel)}`, blue: true }] : []),
+                ...(fraisAnnuel > 0 ? [{ label: "Frais d'occupation remboursés (exonérés)", value: `+ ${fmt(fraisAnnuel)}`, green: true }] : []),
                 ...(cesuAnnuel > 0 ? [{ label: "CESU reçus (exonérés)", value: `+ ${fmt(cesuAnnuel)}`, green: true }] : []),
                 ...(sasuIS_best.psFoncier > 0 ? [{ label: "PS sur revenus fonciers", value: `− ${fmt(sasuIS_best.psFoncier)}`, red: true }] : []),
                 { label: autresRev > 0 ? "IR dû à l'activité" : "IR personnel", value: `− ${fmt(sasuIS_best.ir)}`, red: true },
@@ -575,7 +609,7 @@ export default function Simulator() {
             <strong>Micro BNC</strong> : abattement forfaitaire 34%, cotisations URSSAF ~{pctFr(COTIS_MICRO)} du CA, plafond {fmt(PLAFOND_MICRO)}/an.<br />
             <strong>SASU IS</strong> : salaire déductible, IS 15% jusqu'à 42 500 € puis 25%, dividendes soumis à la flat tax {pctFr(PFU)} (PFU 2026) ou au barème selon le plus favorable. Hypothèse : résultat après IS distribué en totalité.<br />
             Loyer perçu : micro-foncier −30 %, puis prélèvements sociaux de {pctFr(TAUX_PS_FONCIER)} (location nue) sur le net imposable ; sans effet en micro.<br />
-            Convention de mise à disposition : loyer déductible en SASU/EURL — non applicable en micro (pas de personne morale distincte).<br />            Consultez un expert-comptable pour une analyse personnalisée.
+            Convention de mise à disposition : loyer ou frais réels remboursés déductibles en SASU/EURL — non applicable en micro (pas de personne morale distincte).<br />            Consultez un expert-comptable pour une analyse personnalisée.
           </p>
 
           <details className="hypotheses">

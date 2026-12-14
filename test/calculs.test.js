@@ -325,6 +325,67 @@ describe("C5 — prélèvements sociaux sur le loyer perçu", () => {
 });
 
 
+describe("convention de mise à disposition gratuite (frais d'occupation remboursés)", () => {
+  const F = 90.51 * 12;
+  const gratuite = simuler({ ...BASE, convention: "gratuite", frais: 90.51, tauxPS: 0.186 });
+  const aucune   = simuler({ ...BASE, convention: "aucune", frais: 90.51, tauxPS: 0.186 });
+
+  it("le loyer saisi est ignoré, les frais sont annualisés", () => {
+    expect(gratuite.loyerAnnuel).toBe(0);
+    expect(gratuite.fraisAnnuel).toBeCloseTo(F, 6);
+    expect(gratuite.fraisSasu).toBeCloseTo(F, 6);
+  });
+  it("frais déductibles pour la société", () => {
+    expect(gratuite.eurl.bicBrut).toBeCloseTo(106000 - 7000 - 1200 - F, 6);
+    expect(gratuite.sasu.bicFiscal).toBeCloseTo(106000 - 7000 - 1200 - F, 6);
+    expect(gratuite.sasuIS.resultatFiscal).toBeCloseTo(106000 - 7000 - 1200 - F, 6);
+  });
+  it.each(["sasu", "eurl", "sasuIS", "sasuIS_bareme"])("%s : ni revenu foncier ni PS foncier, frais ajoutés au net", id => {
+    expect(gratuite[id].loyerImp).toBe(0);
+    expect(gratuite[id].psFoncier).toBe(0);
+    expect(gratuite[id].disponible).toBeGreaterThan(aucune[id].disponible);
+  });
+  it("EURL : net = BNC net + CESU + frais − IR", () => {
+    const { bicNet, ir, disponible, tresorerie } = gratuite.eurl;
+    expect(disponible).toBeCloseTo(bicNet + 1200 + F - ir, 6);
+    expect(tresorerie).toBeCloseTo(0, 6);
+  });
+  it("SASU IR : les frais ne changent pas la trésorerie avant impôt, ils réduisent l'IR et les PS", () => {
+    expect(gratuite.sasu.tresoAvantIR).toBeCloseTo(aucune.sasu.tresoAvantIR, 6);
+    expect(aucune.sasu.disponible - gratuite.sasu.disponible).toBeLessThan(0);
+    expect(gratuite.sasu.ps).toBeCloseTo(aucune.sasu.ps - F * 0.186, 6);
+  });
+  it("sans convention : ni loyer ni frais, identique à un loyer nul", () => {
+    const loyerNul = simuler({ ...BASE, loyer: 0, tauxPS: 0.186 });
+    expect(aucune.loyerAnnuel).toBe(0);
+    expect(aucune.fraisAnnuel).toBe(0);
+    for (const id of ["sasu", "eurl", "micro", "sasuIS", "sasuIS_bareme", "sasuPS0"]) {
+      expect(aucune[id].disponible).toBeCloseTo(loyerNul[id].disponible, 6);
+    }
+  });
+  it("convention avec loyer (par défaut) : les frais saisis sont ignorés", () => {
+    const parDefaut = simuler({ ...BASE, tauxPS: 0.186 });
+    const avecFrais = simuler({ ...BASE, frais: 90.51, tauxPS: 0.186 });
+    expect(avecFrais.fraisAnnuel).toBe(0);
+    expect(avecFrais.eurl.disponible).toBeCloseTo(parDefaut.eurl.disponible, 6);
+  });
+  it("PS 0 % : pas de frais remboursés en SASU IR, colonne de référence inchangée", () => {
+    expect(simuler({ ...BASE, convention: "gratuite", frais: 90.51, tauxPS: 0 }).fraisSasu).toBe(0);
+    expect(gratuite.sasuPS0.disponible).toBeCloseTo(aucune.sasuPS0.disponible, 6);
+  });
+  it("frais négatifs ramenés à 0", () => {
+    expect(simuler({ ...BASE, convention: "gratuite", frais: -50, tauxPS: 0.186 }).fraisAnnuel).toBe(0);
+  });
+  it("tableau : frais inclus dans les charges déductibles", () => {
+    const cols = Object.fromEntries(construireColonnes(gratuite, { charges: 7000, salaireBrut: 0, tauxPS: 0.186 }).map(c => [c.key, c]));
+    expect(cols.sasu.chargesDeductibles).toBeCloseTo(7000 + F + 1200, 6);
+    expect(cols.eurl.chargesDeductibles).toBeCloseTo(7000 + F + 1200, 6);
+    expect(cols.sasuIS.chargesDeductibles).toBeCloseTo(7000 + F + 1200, 6);
+    expect(cols.sasuPS0.chargesDeductibles).toBe(7000 + 1200);
+  });
+});
+
+
 describe("H2 — quotient familial plafonné, décote, hauts revenus", () => {
   it("plafonnement : l'avantage d'une demi-part supplémentaire est limité à 1 807 €", () => {
     const d = calcIRDetail(95280, { parts: 1.5, situation: "seul" });
@@ -394,6 +455,8 @@ describe("persistance (localStorage)", () => {
   it("valeurs énumérées validées", () => {
     expect(lire("situation", "seul", faux({ "income-simulator:situation": "couple" }))).toBe("couple");
     expect(lire("situation", "seul", faux({ "income-simulator:situation": "autre" }))).toBe("seul");
+    expect(lire("convention", "loyer", faux({ "income-simulator:convention": "gratuite" }))).toBe("gratuite");
+    expect(lire("convention", "loyer", faux({ "income-simulator:convention": "autre" }))).toBe("loyer");
   });
   it("sans stockage disponible, aucune erreur", () => {
     expect(lire("loyer", 700, null)).toBe(700);
@@ -403,6 +466,8 @@ describe("persistance (localStorage)", () => {
     const p = chargerParams(faux({ "income-simulator:tjm": "600", "income-simulator:jours": "180" }));
     expect(p.ca).toBe(108000);
     expect(chargerParams(faux()).parts).toBe(1);   // seul, sans enfant
+    expect(chargerParams(faux()).convention).toBe("loyer");
+    expect(chargerParams(faux()).frais).toBe(0);
     expect(chargerParams(faux({ "income-simulator:situation": "couple", "income-simulator:enfants": "2" })).parts).toBe(3);
   });
 });

@@ -5,9 +5,18 @@ import {
 } from "./calculs";
 import type { Situation } from "./calculs";
 
+// Convention de mise à disposition du bureau à domicile :
+// - "aucune" : la société ne verse rien
+// - "gratuite" : mise à disposition gratuite, la société rembourse les frais réels d'occupation (non imposables)
+// - "loyer" : la société verse un loyer (revenu foncier imposable)
+export const CONVENTIONS = ["aucune", "gratuite", "loyer"] as const;
+export type Convention = (typeof CONVENTIONS)[number];
+
 export interface Saisie {
   ca: number; charges: number; loyer: number; cesu: number; salaireBrut: number;
   autresRev: number; parts: number; situation?: Situation; tauxPS: number;
+  convention?: Convention; // "loyer" par défaut
+  frais?: number;          // frais d'occupation remboursés, au mois (convention gratuite)
 }
 
 // Champs lus pour décider si un scénario est classable
@@ -21,38 +30,44 @@ export interface Classable {
 // Ajoute le drapeau « sans activité » à un résultat de calcul
 const marque = <T extends object>(r: T, sansActivite: boolean) => Object.assign(r, { sansActivite });
 
-// loyer et cesu sont saisis au mois
+// loyer, cesu et frais sont saisis au mois
 export function simuler(saisie: Saisie) {
   // Les montants négatifs n'ont pas de sens : ramenés à 0
   const { tauxPS } = saisie;
   const parts = foyerDe({ parts: saisie.parts, situation: saisie.situation }); // foyer fiscal
-  const [ca, charges, loyer, cesu, salaireBrut, autresRev] = (
-    [saisie.ca, saisie.charges, saisie.loyer, saisie.cesu, saisie.salaireBrut, saisie.autresRev] as number[]
-  ).map(v => Math.max(0, v || 0)) as [number, number, number, number, number, number];
-  const loyerAnnuel = loyer * 12;
+  const [ca, charges, loyer, cesu, salaireBrut, autresRev, frais] = (
+    [saisie.ca, saisie.charges, saisie.loyer, saisie.cesu, saisie.salaireBrut, saisie.autresRev, saisie.frais] as number[]
+  ).map(v => Math.max(0, v || 0)) as [number, number, number, number, number, number, number];
+  const convention  = saisie.convention ?? "loyer";
+  const loyerAnnuel = convention === "loyer" ? loyer * 12 : 0;
+  const fraisAnnuel = convention === "gratuite" ? frais * 12 : 0;
   const cesuSaisi   = cesu * 12;
   // L'excédent au-delà du plafond serait soumis à cotisations et IR : non modélisé, donc non retenu
   const cesuAnnuel  = Math.min(cesuSaisi, PLAFOND_CESU);
-  const loyerSasu   = tauxPS > 0 ? loyerAnnuel : 0; // loyer non déductible si PS = 0%
+  // Sans activité professionnelle (PS = 0 %), pas de convention de mise à disposition en SASU IR
+  const loyerSasu   = tauxPS > 0 ? loyerAnnuel : 0;
+  const fraisSasu   = tauxPS > 0 ? fraisAnnuel : 0;
+  // CESU et frais remboursés : même traitement (charge société, non imposables pour le dirigeant)
+  const exonere     = cesuAnnuel + fraisAnnuel;
   const depasseCesu = cesuSaisi > PLAFOND_CESU;
   // Sans chiffre d'affaires, il n'y a rien à comparer
   const sansActivite = ca <= 0;
 
-  const sasu          = marque(calcSasu(ca, charges, loyerSasu, cesuAnnuel, salaireBrut, autresRev, parts, tauxPS), sansActivite);
-  const eurl          = marque(calcEurl(ca, charges, loyerAnnuel, cesuAnnuel, autresRev, parts), sansActivite);
+  const sasu          = marque(calcSasu(ca, charges, loyerSasu, cesuAnnuel + fraisSasu, salaireBrut, autresRev, parts, tauxPS), sansActivite);
+  const eurl          = marque(calcEurl(ca, charges, loyerAnnuel, exonere, autresRev, parts), sansActivite);
   const micro         = marque(calcMicro(ca, autresRev, parts), sansActivite);
-  const sasuIS        = marque(calcSasuIS(ca, charges, loyerAnnuel, cesuAnnuel, salaireBrut, autresRev, parts), sansActivite);
-  const sasuIS_bareme = marque(calcSasuIS_bareme(ca, charges, loyerAnnuel, cesuAnnuel, salaireBrut, autresRev, parts), sansActivite);
+  const sasuIS        = marque(calcSasuIS(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts), sansActivite);
+  const sasuIS_bareme = marque(calcSasuIS_bareme(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts), sansActivite);
 
   // Calculs fixes pour le tableau comparatif
   const sasuPS0   = marque(calcSasu(ca, charges, 0,           cesuAnnuel, salaireBrut, autresRev, parts, 0), sansActivite);
-  const sasuPS186 = marque(calcSasu(ca, charges, loyerAnnuel, cesuAnnuel, salaireBrut, autresRev, parts, TAUX_PS_PATRI), sansActivite);
+  const sasuPS186 = marque(calcSasu(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts, TAUX_PS_PATRI), sansActivite);
 
   // Choisir automatiquement le meilleur régime SASU IS
   const baremeGagne = sasuIS_bareme.disponible > sasuIS.disponible;
   const sasuIS_best = baremeGagne ? sasuIS_bareme : sasuIS;
 
-  return { foyer: parts, loyerAnnuel, cesuAnnuel, cesuSaisi, loyerSasu, depasseCesu,
+  return { foyer: parts, convention, loyerAnnuel, fraisAnnuel, cesuAnnuel, cesuSaisi, loyerSasu, fraisSasu, depasseCesu,
            sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS0, sasuPS186, baremeGagne, sasuIS_best };
 }
 export type Simulation = ReturnType<typeof simuler>;
