@@ -54,7 +54,8 @@ export default function Simulator() {
   const choisirDepassement = v => { setDepassementPonctuel(v); ecrire("depassementPonctuel", v ? "oui" : "non"); };
   const [loyer, setLoyer]      = useState(init.loyer);
   const [frais, setFrais]      = useState(init.frais);
-  const [salaireBrut, setSal]  = useState(init.salaireBrut);
+  const [salaireMois, setSalaireMois] = useState(init.salaireMois);
+  const salaireBrut = salaireMois * 12; // brut annuel, utilisé par les calculs
   const [autresRev, setAutres] = useState(init.autresRev);
   const [cesu, setCesu]        = useState(init.cesu);
   const [parts, setParts]      = useState(init.parts);
@@ -235,10 +236,10 @@ export default function Simulator() {
               />
               <Field
                 label="Salaire brut président (SASU uniquement)"
-                hint="Assimilé salarié · déductible du résultat SASU · sans effet sur EURL"
-                value={salaireBrut}
-                suffix="€ / an"
-                onChange={update(setSal, "sal")}
+                hint="Brut mensuel · assimilé salarié · déductible du résultat SASU · sans effet sur EURL · multiplié par 12 automatiquement"
+                value={salaireMois}
+                suffix="€ / mois"
+                onChange={update(setSalaireMois, "salMois")}
               />
 
               {/* Convention de mise à disposition */}

@@ -526,6 +526,9 @@ describe("persistance (localStorage)", () => {
     expect(chargerParams(faux()).parts).toBe(1);   // seul, sans enfant
     expect(chargerParams(faux()).convention).toBe("loyer");
     expect(chargerParams(faux()).chargesMois).toBe(600);
+    expect(chargerParams(faux()).salaireMois).toBe(0);
+    expect(chargerParams(faux({ "income-simulator:sal": "40000" })).salaireMois).toBe(3333.33);
+    expect(chargerParams(faux({ "income-simulator:sal": "40000", "income-simulator:salMois": "400" })).salaireMois).toBe(400);
     expect(chargerParams(faux()).depassementPonctuel).toBe(false);
     expect(chargerParams(faux({ "income-simulator:depassementPonctuel": "oui" })).depassementPonctuel).toBe(true);
     // reprise de l'ancienne saisie annuelle, puis la saisie mensuelle prime
