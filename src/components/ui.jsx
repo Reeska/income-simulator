@@ -106,6 +106,9 @@ export const EcartCell = ({ exclu, gagne, diff }) => {
   return <td className={gagne ? "zero" : "neg"}>{gagne ? "✓ meilleur" : `− ${fmt(Math.abs(diff))}`}</td>;
 };
 
+// Infobulle du badge « hypothèse » (colonne SASU IR à 0 % de prélèvements sociaux)
+export const HYPOTHESE_PS0 = "0 % de prélèvements sociaux sur le bénéfice : position contestée par l'administration, qui applique 18,6 % au président non rémunéré (réponse ministérielle du 02/06/2026)";
+
 export const MOTIFS = { tresorerie: "Trésorerie négative", plafond: "Plafond dépassé", activite: "Aucune activité" };
 
 export const AlertePlafond = ({ tolere }) => (
@@ -125,6 +128,7 @@ export const CompareCard = ({ icon, title, rang, r, children }) => {
         {motif
           ? <><span className="rank-badge r4">Hors classement</span><span className="warn-badge">⚠ {MOTIFS[motif]}</span></>
           : <span className={`rank-badge r${rang}`}>#{rang}</span>}
+        {!motif && r.depassePlafond && <span className="warn-badge" title="Dépassement déclaré ponctuel : toléré une année">⚠ Plafond dépassé (ponctuel)</span>}
       </div>
       {motif === "tresorerie" && <div className="warn-block card-warn">
         ⚠ La société ne peut pas financer ce scénario : il manque <strong>{fmt(-r.tresorerie)}</strong> (CA − charges − loyer − CESU − salaire − cotisations). Le net ci-dessous n'est pas réalisable.
@@ -167,9 +171,9 @@ export const Synthese = ({ synthese }) => {
           </div>
           {reference && (
             <div className="synthese-sub">
-              Scénario de référence <span className="hyp-badge" title="Le taux de prélèvements sociaux applicable est à confirmer à la déclaration">hypothèse</span>{" "}
+              Scénario de référence <span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span>{" "}
               <strong>{nomColonne(reference)}</strong> : {fmt(reference.comparable / 12)} / mois · {fmt(reference.comparable)} / an
-              {" "}(+ {fmt(reference.comparable - principal.comparable)} si l'hypothèse se confirme)
+              {" "}(+ {fmt(reference.comparable - principal.comparable)}, hypothèse contestée par l'administration)
             </div>
           )}
         </>
@@ -178,7 +182,7 @@ export const Synthese = ({ synthese }) => {
           <strong className="synthese-nom">{gagnant ? nomColonne(gagnant) : "Aucun scénario classable"}</strong>
           {gagnant ? (
             <>
-              <span className="hyp-badge">hypothèse</span>
+              <span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span>
               <span className="synthese-mois-fort">{fmt(gagnant.comparable / 12)} / mois</span>
               <span className="synthese-ecart">Seul scénario classable, et il repose sur une hypothèse à confirmer.</span>
             </>

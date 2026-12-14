@@ -12,12 +12,12 @@ import { TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET } from "./lib/calculs";
 import { chargerParams, ecrire } from "./lib/storage";
 import {
   Tooltip, Synthese, Field, NumInput, Row, SectionLbl, DetailBlock, IrRows, EcartCell, MOTIFS,
-  AlertePlafond, CompareCard, NetBlock,
+  AlertePlafond, CompareCard, NetBlock, HYPOTHESE_PS0,
 } from "./components/ui.jsx";
 
 const HYPOTHESES = [
   "Les valeurs fiscales (barème, plafonds, taux) sont celles de 2026 sur revenus 2025, relevées sur des sources officielles ; elles ne remplacent pas un avis d'expert-comptable.",
-  "SASU IR : ni le salaire du président ni les cotisations patronales et salariales ne sont déductibles du BNC, et le salaire n'est pas imposé une seconde fois (confirmé par un expert-comptable). Le taux de prélèvements sociaux applicable (case 5HY) reste à confirmer à la déclaration.",
+  "SASU IR : ni le salaire du président ni les cotisations patronales et salariales ne sont déductibles du BNC, et le salaire n'est pas imposé une seconde fois (confirmé par un expert-comptable). Le taux de prélèvements sociaux sur le bénéfice (case 5HY) est débattu : l'administration applique 18,6 % au président non rémunéré (réponse ministérielle du 02/06/2026), position contestée ; la colonne à 0 % n'est qu'un scénario de référence.",
   "Taux de cotisations forfaitaires (patronales, salariales, TNS) : pas de minimum TNS, de plafonds de sécurité sociale ni de régimes particuliers.",
   "Prélèvements sociaux des BNC sans CSG déductible ; CFE, frais comptables et réserve légale avant dividendes ignorés.",
   "Déduction de 10 % sur les salaires, avec minimum et plafond légaux.",
@@ -317,7 +317,7 @@ export default function Simulator() {
                     onClick={() => choisirPS(TAUX_PS_PRO)}
                   >{pctFr(TAUX_PS_PRO)} <span style={{fontSize:"0.65rem", display:"block", opacity:1}}>Activité pro</span></button>
                 </div>
-                <div className="hint" style={{marginTop:"0.4rem"}}>9,7% si activité exercée à titre professionnel · 18,6% sinon (LFSS 2026). La colonne « PS 0% » du tableau reste affichée comme scénario de référence.</div>
+                <div className="hint" style={{marginTop:"0.4rem"}}>9,7 % si le bénéfice relève d'une activité professionnelle · 18,6 % sinon (LFSS 2026). Pour l'administration, un président non rémunéré relève du 18,6 % (réponse ministérielle du 02/06/2026). La colonne « PS 0 % » reste affichée comme scénario de référence, contesté.</div>
               </div>
             </div>
           </div>
@@ -350,7 +350,7 @@ export default function Simulator() {
                       {cols.map((c, i) => (
                         <th scope="col" key={c.key} className={gagne[i] ? "best-col" : ""}>
                           {c.label}{c.sub && <><br /><span style={{fontSize:"0.85rem", opacity:0.75}}>{c.sub}</span></>}
-                          {c.hypothese && <><br /><span className="hyp-badge" title="Le taux de prélèvements sociaux applicable est à confirmer à la déclaration">hypothèse</span></>}
+                          {c.hypothese && <><br /><span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span></>}
                           {motifs[i] && <><br /><span className="warn-badge">⚠ {MOTIFS[motifs[i]]}</span></>}
                           {!motifs[i] && c.r.depassePlafond && <><br /><span className="warn-badge" title="Dépassement déclaré ponctuel : toléré une année">⚠ Plafond dépassé (ponctuel)</span></>}
                         </th>
