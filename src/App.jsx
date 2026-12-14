@@ -198,7 +198,7 @@ export default function Simulator() {
               <div className="group-note">Options sans effet sur la micro-entreprise.</div>
               <Field
                 label="Charges d'exploitation"
-                hint="Hors rémunération et bureau à domicile — déductibles SASU & EURL"
+                hint="Dépenses annuelles récurrentes (repas, logiciels, assurance, comptable…), matériel au prorata de son amortissement · hors rémunération, CESU et bureau à domicile · déductibles SASU & EURL"
                 value={charges}
                 suffix="€ / an"
                 onChange={update(setCharges, "charges")}
