@@ -351,6 +351,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
   .dm-ligne { border-bottom: 1px solid var(--border); }
   .dm-rang { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.7rem 0; color: var(--ink-2); }
   .dm-val { text-align: right; white-space: nowrap; }
+  .dm-val.long { white-space: normal; }  /* une mention (« payées par la société ») passe à la ligne, pas un montant */
   .dm-val.neg { color: var(--neg); }
   .dm-ligne summary { cursor: pointer; list-style: none; min-height: 44px; }
   .dm-ligne summary::-webkit-details-marker { display: none; }

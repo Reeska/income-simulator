@@ -248,7 +248,7 @@ export const DetailMobile = ({ cols, principal, motifs, lignes }) => {
           if (l.section) return <li key={l.section} className="dm-section">{l.section}</li>;
           const { texte, detail, classe } = l.cellules[i];
           if (texte === null) return null;
-          const rang = <><span className="dm-label">{l.label}</span><span className={`dm-val${classe === "red" || classe === "deficit" ? " neg" : ""}`}>{texte}</span></>;
+          const rang = <><span className="dm-label">{l.label}</span><span className={`dm-val${classe === "red" || classe === "deficit" ? " neg" : ""}${/\d/.test(texte) ? "" : " long"}`}>{texte}</span></>;
           return (
             <li key={l.key} className="dm-ligne">
               {detail ? (
