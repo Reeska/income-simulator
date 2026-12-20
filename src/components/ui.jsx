@@ -1,6 +1,6 @@
-import { useState, useId } from "react";
+import { useState, useId, useEffect } from "react";
 import { PLAFOND_MICRO } from "../lib/calculs";
-import { fmt, pct } from "../lib/format";
+import { fmt } from "../lib/format";
 import { nomColonne } from "../lib/colonnes";
 import { motifExclusion } from "../lib/simulation";
 
@@ -114,18 +114,32 @@ export const AlerteTresorerie = ({ colonnes }) => (
 // Si le gagnant repose sur une hypothèse à confirmer, c'est le meilleur choix hors hypothèse qui est mis en avant.
 export const principalDe = synthese => (synthese.gagnant?.hypothese ? synthese.gagnantFiable : synthese.gagnant);
 
-export const SyntheseMini = ({ synthese }) => {
-  const principal = principalDe(synthese) ?? synthese.gagnant;
+// Même libellé que la grande carte : une hypothèse n'est jamais présentée comme un simple « Meilleur choix »
+export const SyntheseMini = ({ synthese, variante }) => {
+  const fiable = principalDe(synthese);
+  const principal = fiable ?? synthese.gagnant;
   if (!principal) return null;
+  const libelle = !fiable ? "Seul scénario classable" : synthese.gagnant.hypothese ? "Meilleur choix hors hypothèse" : "Meilleur choix";
   return (
-    <div className="synthese-mini" aria-hidden="true">
+    <div className={`synthese-mini ${variante}`} aria-hidden="true">
       <div>
-        <div className="synthese-lbl">Meilleur choix</div>
-        <div className="synthese-mini-nom">{nomColonne(principal)}</div>
+        <div className="synthese-lbl">{libelle}</div>
+        <div className="synthese-mini-nom">{nomColonne(principal)}{principal.hypothese && <> <span className="hyp-badge">hypothèse</span></>}</div>
       </div>
       <div className="synthese-mini-val">{fmt(principal.comparable / 12)} <small>/ mois</small></div>
     </div>
   );
+};
+
+// Sur ordinateur : barre compacte affichée seulement une fois la grande carte sortie de l'écran par le haut
+export const SyntheseCollee = ({ synthese, cible }) => {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const observateur = new IntersectionObserver(([e]) => setVisible(!e.isIntersecting && e.boundingClientRect.top < 0));
+    observateur.observe(cible.current);
+    return () => observateur.disconnect();
+  }, [cible]);
+  return <div className="synthese-collee">{visible && <SyntheseMini synthese={synthese} variante="bureau" />}</div>;
 };
 
 export const Synthese = ({ synthese }) => {
@@ -210,23 +224,11 @@ export const Classement = ({ cols, synthese }) => {
 };
 
 // Détail du calcul sur mobile : un statut à la fois, choisi par pastilles, au lieu du tableau large
-export const DetailMobile = ({ cols, principal, motifs, autresRev }) => {
+export const DetailMobile = ({ cols, principal, motifs, lignes }) => {
   const [choix, setChoix] = useState(null);
   const c = cols.find(col => col.key === choix) ?? principal ?? cols[0];
   if (!c) return null;
   const i = cols.indexOf(c);
-  const moins = n => `− ${fmt(n)}`;
-  const lignes = [
-    ["Revenu imposable", fmt(c.r.revenuFiscal)],
-    c.cotisations.total > 0 && ["Cotisations sociales", moins(c.cotisations.total), true],
-    c.psBnc > 0 && ["Prélèvements sociaux (BNC)", moins(c.psBnc), true],
-    c.is && c.is.total > 0 && ["Impôt sur les sociétés", moins(c.is.total), true],
-    c.dividendes && c.dividendes.total > 0 && [c.dividendes.libelle, moins(c.dividendes.total), true],
-    c.r.ir > 0 && [autresRev > 0 ? "IR dû à l'activité" : "Impôt sur le revenu", moins(c.r.ir), true],
-    (c.r.psFoncier ?? 0) > 0 && ["PS sur revenus fonciers", moins(c.r.psFoncier), true],
-    motifs[i] === "tresorerie" && ["Trésorerie société", moins(-c.r.tresorerie), true],
-    ["Tranche marginale (TMI)", pct(c.r.tmi)],
-  ].filter(Boolean);
   const ecart = principal && c !== principal && !motifs[i] ? c.comparable - principal.comparable : null;
   return (
     <div className="detail-mobile">
@@ -241,15 +243,36 @@ export const DetailMobile = ({ cols, principal, motifs, autresRev }) => {
           {c.hypothese ? "Scénario de référence : hypothèse contestée par l'administration." : `Hors classement : ${MOTIFS[motifs[i]].toLowerCase()}.`}
         </p>
       )}
-      <dl>
-        {lignes.map(([label, valeur, negatif]) => (
-          <div key={label} className="dm-ligne"><dt>{label}</dt><dd className={negatif ? "neg" : undefined}>{valeur}</dd></div>
-        ))}
-        <div className="dm-ligne dm-total">
-          <dt>Net / an<small>≈ {fmt(c.comparable / 12)} / mois</small></dt>
-          <dd>{fmt(c.comparable)}{ecart !== null && <small className={ecart >= 0 ? "pos" : "neg"}>{ecart >= 0 ? "+" : "−"} {fmt(Math.abs(ecart))} vs {nomColonne(principal)}</small>}</dd>
-        </div>
-      </dl>
+      <ul>
+        {lignes.map(l => {
+          if (l.section) return <li key={l.section} className="dm-section">{l.section}</li>;
+          const { texte, detail, classe } = l.cellules[i];
+          if (texte === null) return null;
+          const rang = <><span className="dm-label">{l.label}</span><span className={`dm-val${classe === "red" || classe === "deficit" ? " neg" : ""}`}>{texte}</span></>;
+          return (
+            <li key={l.key} className="dm-ligne">
+              {detail ? (
+                <details key={c.key}>
+                  <summary className="dm-rang">{rang}</summary>
+                  <div className="dm-detail">
+                    {detail.map((d, n) => (
+                      <span key={n} className={`tip-line${d.sub ? " sub" : ""}${d.bold ? " bold" : ""}`}>
+                        <span>{d.label}</span><span className={`v${d.red ? " red" : ""}`}>{d.value}</span>
+                      </span>
+                    ))}
+                  </div>
+                </details>
+              ) : <div className="dm-rang">{rang}</div>}
+            </li>
+          );
+        })}
+        <li className="dm-ligne dm-total">
+          <div className="dm-rang">
+            <span className="dm-label">Net / an<small>≈ {fmt(c.comparable / 12)} / mois</small></span>
+            <span className="dm-val">{fmt(c.comparable)}{ecart !== null && <small className={ecart >= 0 ? "pos" : "neg"}>{ecart >= 0 ? "+" : "−"} {fmt(Math.abs(ecart))} vs {nomColonne(principal)}</small>}</span>
+          </div>
+        </li>
+      </ul>
     </div>
   );
 };

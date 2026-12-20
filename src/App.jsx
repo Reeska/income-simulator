@@ -1,17 +1,18 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import "./App.css";
 import {
   TAUX_PS_PRO, TAUX_PS_PATRI, TAUX_PS_FONCIER, partsFoyer, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, PFU,
 } from "./lib/calculs";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2026";
-import { fmt, pct, irTranches, pctFr } from "./lib/format";
+import { fmt, pctFr } from "./lib/format";
 import { construireColonnes, synthetiser } from "./lib/colonnes";
 import { simuler, motifExclusion, meilleur } from "./lib/simulation";
 import { TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET } from "./lib/calculs";
 import { chargerParams, ecrire } from "./lib/storage";
 import {
-  Tooltip, Synthese, SyntheseMini, Classement, CardHead, DetailMobile, principalDe, Field, NumInput, EcartCell, MOTIFS, AlertePlafond, AlerteTresorerie, HYPOTHESE_PS0,
+  Tooltip, Synthese, SyntheseMini, SyntheseCollee, Classement, CardHead, DetailMobile, principalDe, Field, NumInput, EcartCell, MOTIFS, AlertePlafond, AlerteTresorerie, HYPOTHESE_PS0,
 } from "./components/ui.jsx";
+import { lignesDetail } from "./components/lignes.js";
 
 const HYPOTHESES = [
   "Les valeurs fiscales (barème, plafonds, taux) sont celles de 2026 sur revenus 2025, relevées sur des sources officielles ; elles ne remplacent pas un avis d'expert-comptable.",
@@ -84,6 +85,7 @@ export default function Simulator() {
   } = sim;
 
   const [detail, setDetail] = useState(false);       // détail du calcul replié par défaut
+  const carte = useRef(null);                        // grande carte « Meilleur choix »
 
   const cols = useMemo(() => construireColonnes(sim, { charges, salaireBrut, tauxPS }), [sim, charges, salaireBrut, tauxPS]);
   const synthese = useMemo(() => synthetiser(cols), [cols]);
@@ -114,7 +116,7 @@ export default function Simulator() {
             <span className="badge">Barème {ANNEE_IMPOSITION} · revenus {ANNEE_REVENUS}</span>
           </div>
         </header>
-        <SyntheseMini synthese={synthese} />
+        <SyntheseMini synthese={synthese} variante="mobile" />
 
         <main className="layout">
           {/* ── Paramètres ── */}
@@ -324,7 +326,8 @@ export default function Simulator() {
 
           {/* ── Résultats ── */}
           <div className="results">
-          <Synthese synthese={synthese} />
+          <SyntheseCollee synthese={synthese} cible={carte} />
+          <div ref={carte}><Synthese synthese={synthese} /></div>
 
           <section className="panel" aria-labelledby="h-classement">
             <div className="panel-head">
@@ -347,16 +350,16 @@ export default function Simulator() {
               <p className="desktop-only">Survolez un montant pour sa décomposition</p>
             </div>
           {(() => {
-            const dividendes = cols.find(c => c.dividendes)?.dividendes;
             const motifs = cols.map(c => motifExclusion(c.r));
             const classement = meilleur(cols.map(c => c.r), cols.map(c => c.comparable));
             // Référence : le meilleur choix hors hypothèse (comme la synthèse) ; à défaut, le meilleur net classable
             const gagne   = principal ? cols.map(c => c === principal) : classement.gagne;
             const bestNet = principal ? principal.comparable : classement.max;
             const classesExclues = motifs.map((m, i) => m ? `excl-${i}` : "").filter(Boolean).join(" ");
+            const lignes = lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer, motifs });
             return (
               <>
-              <DetailMobile cols={cols} principal={principal ?? cols.find((_, i) => classement.gagne[i])} motifs={motifs} autresRev={autresRev} />
+              <DetailMobile cols={cols} principal={principal ?? cols.find((_, i) => classement.gagne[i])} motifs={motifs} lignes={lignes} />
               <div className="comp-table-wrap">
                 <table className={`comp-table ${classesExclues}`}>
                   <thead>
@@ -391,79 +394,20 @@ export default function Simulator() {
                         {detail ? "▾ Masquer le détail du calcul" : "▸ Voir le détail du calcul (revenus, prélèvements, TMI)"}
                       </button>
                     </td></tr>
-                    {detail && (<>
-                    <tr className="section-row"><td colSpan={cols.length + 1}>Charges d'exploitation</td></tr>
-                    <tr>
-                      <td>Charges d'exploitation ({fmt(charges)})</td>
-                      {cols.map(c => <td key={c.key} className={c.key === "micro" ? "red" : undefined}>
-                        {c.key === "micro" ? `− ${fmt(charges)} sur le net` : "payées par la société"}
-                      </td>)}
-                    </tr>
-                    <tr><td>Net disponible avant charges d'exploitation</td>
-                      {cols.map(c => <td key={c.key}>{fmt(c.r.disponible)}</td>)}
-                    </tr>
-                    <tr className="section-row"><td colSpan={cols.length + 1}>Revenus</td></tr>
-                    <tr><td>CA</td>{cols.map(c => <td key={c.key}>{fmt(ca)}</td>)}</tr>
-                    <tr><td>Charges déductibles</td>
-                      {cols.map(c => <td key={c.key}>{c.chargesDeductibles === null ? "—" : fmt(c.chargesDeductibles)}</td>)}
-                    </tr>
-                    {salaireBrut > 0 && <tr><td>Salaire net versé</td>
-                      {cols.map(c => <td key={c.key}>{c.salaireNet === null ? "—" : fmt(c.salaireNet)}</td>)}
-                    </tr>}
-                    {cols.some(c => c.recus.total > 0) && <tr><td>Reçu de la société hors salaire (loyer, frais, CESU)</td>
-                      {cols.map(c => <td key={c.key}>
-                        {c.recus.total > 0 ? <Tooltip lines={c.recus.lignes}>+ {fmt(c.recus.total)}</Tooltip> : "—"}
-                      </td>)}
-                    </tr>}
-                    <tr><td>{autresRev > 0 ? "Revenu imposable du foyer" : "Revenu imposable (IR)"}</td>
-                      {cols.map(c => <td key={c.key}>{fmt(c.r.revenuFiscal)}</td>)}
-                    </tr>
-                    <tr className="section-row"><td colSpan={cols.length + 1}>Prélèvements</td></tr>
-                    {cols.some(c => c.cotisations.total > 0) && (                    <tr><td>Cotisations sociales</td>
-                      {cols.map(c => (
-                        <td key={c.key} className="red">
-                          {c.cotisations.total > 0
-                            ? <Tooltip lines={c.cotisations.lignes}>− {fmt(c.cotisations.total)}</Tooltip>
-                            : "—"}
-                        </td>
-                      ))}
-                    </tr>)}
-                    {cols.some(c => c.psBnc > 0) && (                    <tr><td>Prélèvements sociaux (BNC)</td>
-                      {cols.map(c => <td key={c.key} className={c.psBnc > 0 ? "red" : undefined}>{c.psBnc > 0 ? `− ${fmt(c.psBnc)}` : "—"}</td>)}
-                    </tr>)}
-                    {cols.some(c => c.is) && (                    <tr><td>IS</td>
-                      {cols.map(c => <td key={c.key} className={c.is ? "red" : undefined}>
-                        {c.is ? <Tooltip lines={c.is.lignes}>− {fmt(c.is.total)}</Tooltip> : "—"}
-                      </td>)}
-                    </tr>)}
-                    {dividendes && (                    <tr><td>{dividendes?.libelle}</td>
-                      {cols.map(c => <td key={c.key} className={c.dividendes ? "red" : undefined}>
-                        {c.dividendes ? <Tooltip lines={c.dividendes.lignes}>− {fmt(c.dividendes.total)}</Tooltip> : "—"}
-                      </td>)}
-                    </tr>)}
-                    <tr><td>{autresRev > 0 ? "IR dû à l'activité" : "Impôt sur le revenu (IR)"}</td>
-                      {cols.map(c => <td key={c.key} className="red">
-                        {c.r.ir > 0
-                          ? <Tooltip lines={irTranches(c.r.revenuFiscal, foyer, autresRev)}>− {fmt(c.r.ir)}</Tooltip>
-                          : "—"}
-                      </td>)}
-                    </tr>
-                    {cols.some(c => c.r.psFoncier > 0) && <tr><td>{`PS sur revenus fonciers (${pctFr(TAUX_PS_FONCIER)})`}</td>
-                      {cols.map(c => <td key={c.key} className="red">{c.r.psFoncier > 0 ? `− ${fmt(c.r.psFoncier)}` : "—"}</td>)}
-                    </tr>}
-                    <tr className="secondary">
-                      <td>Net avant impôt personnel</td>
-                      {cols.map(c => <td key={c.key}>{fmt(c.r.disponible + c.r.ir + (c.psBnc || 0) + (c.r.psFoncier || 0))}</td>)}
-                    </tr>
-                    {motifs.includes("tresorerie") && <tr><td>Trésorerie société</td>
-                      {cols.map((c, i) => motifs[i] === "tresorerie"
-                        ? <td key={c.key} className="deficit">− {fmt(-c.r.tresorerie)}</td>
-                        : <td key={c.key}>—</td>)}
-                    </tr>}
-                    <tr><td>TMI</td>
-                      {cols.map(c => <td key={c.key} className="gold">{pct(c.r.tmi)}</td>)}
-                    </tr>
-                    </>)}
+                    {detail && lignes.map(l => l.section ? (
+                      <tr className="section-row" key={l.section}><td colSpan={cols.length + 1}>{l.section}</td></tr>
+                    ) : (
+                      <tr className={l.secondaire ? "secondary" : undefined} key={l.key}>
+                        <td>{l.label}</td>
+                        {l.cellules.map((cellule, i) => (
+                          <td key={cols[i].key} className={cellule.classe}>
+                            {cellule.detail
+                              ? <Tooltip lines={cellule.detail}>{cellule.texte}</Tooltip>
+                              : cellule.texte ?? "—"}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
                 {micro.depassePlafond && <AlertePlafond tolere={depassementPonctuel} />}
