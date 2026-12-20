@@ -1,0 +1,43 @@
+// Lignes du détail du calcul, décrites une seule fois pour le tableau (ordinateur) et la vue mobile.
+// Une cellule : texte affiché (null = sans objet pour ce statut), décomposition éventuelle, classe CSS.
+import { TAUX_PS_FONCIER } from "../lib/calculs";
+import { fmt, pct, pctFr, irTranches } from "../lib/format";
+
+const moins = n => `− ${fmt(n)}`;
+const cellule = (texte, classe, detail = null) => ({ texte, classe, detail });
+const montant = m => (m && m.total > 0 ? cellule(moins(m.total), "red", m.lignes) : cellule(null, "red"));
+
+export function lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer, motifs }) {
+  const ligne = (key, label, rendre, options) => ({ key, label, cellules: cols.map(rendre), ...options });
+  const dividendes = cols.find(c => c.dividendes)?.dividendes;
+  return [
+    { section: "Charges d'exploitation" },
+    ligne("charges", `Charges d'exploitation (${fmt(charges)})`, c => c.key === "micro"
+      ? cellule(`− ${fmt(charges)} sur le net`, "red")
+      : cellule("payées par la société")),
+    ligne("disponible", "Net disponible avant charges d'exploitation", c => cellule(fmt(c.r.disponible))),
+    { section: "Revenus" },
+    ligne("ca", "CA", () => cellule(fmt(ca))),
+    ligne("deductibles", "Charges déductibles", c => cellule(c.chargesDeductibles === null ? null : fmt(c.chargesDeductibles))),
+    salaireBrut > 0 && ligne("salaire", "Salaire net versé", c => cellule(c.salaireNet === null ? null : fmt(c.salaireNet))),
+    cols.some(c => c.recus.total > 0) && ligne("recus", "Reçu de la société hors salaire (loyer, frais, CESU)", c =>
+      c.recus.total > 0 ? cellule(`+ ${fmt(c.recus.total)}`, undefined, c.recus.lignes) : cellule(null)),
+    ligne("imposable", autresRev > 0 ? "Revenu imposable du foyer" : "Revenu imposable (IR)", c => cellule(fmt(c.r.revenuFiscal))),
+    { section: "Prélèvements" },
+    cols.some(c => c.cotisations.total > 0) && ligne("cotisations", "Cotisations sociales", c => montant(c.cotisations)),
+    cols.some(c => c.psBnc > 0) && ligne("psBnc", "Prélèvements sociaux (BNC)", c =>
+      c.psBnc > 0 ? cellule(moins(c.psBnc), "red") : cellule(null)),
+    cols.some(c => c.is) && ligne("is", "IS", c => (c.is ? cellule(moins(c.is.total), "red", c.is.lignes) : cellule(null))),
+    dividendes && ligne("dividendes", dividendes.libelle, c =>
+      c.dividendes ? cellule(moins(c.dividendes.total), "red", c.dividendes.lignes) : cellule(null)),
+    ligne("ir", autresRev > 0 ? "IR dû à l'activité" : "Impôt sur le revenu (IR)", c =>
+      c.r.ir > 0 ? cellule(moins(c.r.ir), "red", irTranches(c.r.revenuFiscal, foyer, autresRev)) : cellule(null, "red")),
+    cols.some(c => c.r.psFoncier > 0) && ligne("psFoncier", `PS sur revenus fonciers (${pctFr(TAUX_PS_FONCIER)})`, c =>
+      c.r.psFoncier > 0 ? cellule(moins(c.r.psFoncier), "red") : cellule(null, "red")),
+    ligne("avantImpot", "Net avant impôt personnel", c =>
+      cellule(fmt(c.r.disponible + c.r.ir + (c.psBnc || 0) + (c.r.psFoncier || 0))), { secondaire: true }),
+    motifs.includes("tresorerie") && ligne("tresorerie", "Trésorerie société", (c, i) =>
+      motifs[i] === "tresorerie" ? cellule(moins(-c.r.tresorerie), "deficit") : cellule(null)),
+    ligne("tmi", "TMI", c => cellule(pct(c.r.tmi), "gold")),
+  ].filter(Boolean);
+}

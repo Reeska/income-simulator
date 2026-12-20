@@ -1,17 +1,18 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import "./App.css";
 import {
   TAUX_PS_PRO, TAUX_PS_PATRI, TAUX_PS_FONCIER, partsFoyer, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, PFU,
 } from "./lib/calculs";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2026";
-import { fmt, pct, irTranches, pctFr } from "./lib/format";
+import { fmt, pctFr } from "./lib/format";
 import { construireColonnes, synthetiser } from "./lib/colonnes";
 import { simuler, motifExclusion, meilleur } from "./lib/simulation";
 import { TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET } from "./lib/calculs";
 import { chargerParams, ecrire } from "./lib/storage";
 import {
-  Tooltip, Synthese, Field, NumInput, EcartCell, MOTIFS, AlertePlafond, AlerteTresorerie, HYPOTHESE_PS0,
+  Tooltip, Synthese, SyntheseMini, SyntheseCollee, Classement, CardHead, DetailMobile, principalDe, Field, NumInput, EcartCell, MOTIFS, AlertePlafond, AlerteTresorerie, HYPOTHESE_PS0,
 } from "./components/ui.jsx";
+import { lignesDetail } from "./components/lignes.js";
 
 const HYPOTHESES = [
   "Les valeurs fiscales (barème, plafonds, taux) sont celles de 2026 sur revenus 2025, relevées sur des sources officielles ; elles ne remplacent pas un avis d'expert-comptable.",
@@ -84,33 +85,51 @@ export default function Simulator() {
   } = sim;
 
   const [detail, setDetail] = useState(false);       // détail du calcul replié par défaut
+  const carte = useRef(null);                        // grande carte « Meilleur choix »
 
   const cols = useMemo(() => construireColonnes(sim, { charges, salaireBrut, tauxPS }), [sim, charges, salaireBrut, tauxPS]);
   const synthese = useMemo(() => synthetiser(cols), [cols]);
+  const principal = principalDe(synthese);  // meilleur choix hors hypothèse : référence de la ligne « vs meilleur »
+
+  // Sur mobile, les sections du formulaire se replient ; seule « Activité » est ouverte au départ
+  const [ouvert, setOuvert] = useState({ activite: true, foyer: false, societe: false });
+  const basculer = cle => () => setOuvert(o => ({ ...o, [cle]: !o[cle] }));
+  const corps = cle => `card-body${ouvert[cle] ? "" : " replie"}`;
+  const libelleSituation = { seul: "Seul(e)", couple: "En couple", isole: "Parent isolé" }[situation];
+  const resumeActivite = tjm > 0 && jours > 0 ? `${fmt(tjm)} × ${jours} j = ${fmt(ca)}` : `CA ${fmt(ca)} / an`;
+  const resumeFoyer = `${libelleSituation} · ${enfants} enfant${enfants > 1 ? "s" : ""} · ${fr(parts)} part${parts > 1 ? "s" : ""}`;
+  const resumeSociete = `Charges ${fmt(chargesMois)} · salaire ${fmt(salaireMois)} / mois`;
 
   return (
     <>
 
       <div className="app">
-        <div className="header">
-          <div className="badge">Simulateur fiscal {ANNEE_IMPOSITION}</div>
-          <h1>SASU IR · EURL IR · Micro BNC · SASU IS</h1>
-          <p>Comparez les quatre statuts sur votre situation réelle</p>
-        </div>
+        <header className="topbar">
+          <div className="topbar-inner">
+            <div className="brand">
+              <span className="brand-mark" aria-hidden="true">€</span>
+              <div className="brand-text">
+                <h1>Simulateur de revenu freelance</h1>
+                <p>SASU IR · EURL IR · Micro BNC · SASU IS, comparés sur votre situation</p>
+              </div>
+            </div>
+            <span className="badge">Barème {ANNEE_IMPOSITION} · revenus {ANNEE_REVENUS}</span>
+          </div>
+        </header>
+        <SyntheseMini synthese={synthese} variante="mobile" />
 
-        <main className="page">
-          <Synthese synthese={synthese} />
-          {/* ── Inputs ── */}
-          <div className="inputs-row">
-            <div className="inputs-col">
-              <div className="card">
-                <div className="card-title">📊 Activité</div>
+        <main className="layout">
+          {/* ── Paramètres ── */}
+          <aside className="side" aria-label="Vos paramètres">
+              <section className="card" aria-labelledby="h-activite">
+                <CardHead icone="activite" numero={1} titre="Activité" id="h-activite" corpsId="corps-activite"
+                  ouvert={ouvert.activite} onBasculer={basculer("activite")} resume={resumeActivite}>Ce que vous facturez</CardHead>
+                <div id="corps-activite" className={corps("activite")}>
               {/* TJM + jours */}
               <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"0.75rem" }}>
                 <div className="field">
                   <label htmlFor="tjm">TJM<span className="hint">Taux journalier moyen</span></label>
                   <div className="input-wrap">
-                    <span className="prefix">€</span>
                     <NumInput id="tjm" value={tjm} placeholder="ex. 550" onChange={updateTjm} />
                     <span className="suffix" aria-hidden="true">€ / jour</span>
                   </div>
@@ -118,7 +137,6 @@ export default function Simulator() {
                 <div className="field">
                   <label htmlFor="jours">Jours facturés<span className="hint">Par an</span></label>
                   <div className="input-wrap">
-                    <span className="prefix">j</span>
                     <NumInput id="jours" value={jours} placeholder="ex. 180" onChange={updateJours} />
                     <span className="suffix" aria-hidden="true">j / an</span>
                   </div>
@@ -126,25 +144,28 @@ export default function Simulator() {
               </div>
               <div className="field">
                 <label htmlFor="ca">Chiffre d'affaires annuel
-                  {tjm > 0 && jours > 0 && <span className="hint" style={{color:"#4ade80"}}>✓ calculé depuis TJM × jours</span>}
+                  {tjm > 0 && jours > 0 && <span className="hint ok">Calculé depuis TJM × jours</span>}
                 </label>
-                <div className="input-wrap" style={tjm > 0 && jours > 0 ? {borderColor:"#4ade8030"} : {}}>
-                  <span className="prefix" style={tjm > 0 && jours > 0 ? {color:"#4ade80"} : {}}>€</span>
+                <div className={`input-wrap${tjm > 0 && jours > 0 ? " computed" : ""}`}>
+                  <span className="prefix" aria-hidden="true">€</span>
                   <NumInput id="ca" value={ca}
                     onChange={v => { setCa(v); ecrire("ca", v); setTjm(0); setJours(0); ecrire("tjm",0); ecrire("jours",0); }} />
                   <span className="suffix" aria-hidden="true">€ / an</span>
                 </div>
                 {ca > PLAFOND_MICRO && (
-                  <label className="hint" style={{ display: "flex", gap: "0.5rem", alignItems: "flex-start", marginTop: "0.5rem", cursor: "pointer" }}>
-                    <input type="checkbox" checked={depassementPonctuel} onChange={e => choisirDepassement(e.target.checked)} style={{ marginTop: "0.15rem" }} />
+                  <label className="ponctuel">
+                    <input type="checkbox" checked={depassementPonctuel} onChange={e => choisirDepassement(e.target.checked)} />
                     <span>Dépassement ponctuel du plafond micro ({fmt(PLAFOND_MICRO)}) : 1<sup>re</sup> année ou année exceptionnelle. La micro reste alors classée, le régime n'étant perdu qu'après deux années consécutives au-dessus.</span>
                   </label>
                 )}
               </div>
-              </div>
+                </div>
+              </section>
 
-              <div className="card">
-                <div className="card-title">👤 Situation personnelle</div>
+              <section className="card" aria-labelledby="h-foyer">
+                <CardHead icone="foyer" numero={2} titre="Foyer fiscal" id="h-foyer" corpsId="corps-foyer"
+                  ouvert={ouvert.foyer} onBasculer={basculer("foyer")} resume={resumeFoyer}>Pour le calcul de l'impôt</CardHead>
+                <div id="corps-foyer" className={corps("foyer")}>
               <Field
                 label={situation === "couple" ? "Autres revenus du foyer (conjoint inclus)" : "Autres revenus imposables"}
                 hint={`Salaires, revenus fonciers hors loyer bureau… · y compris ceux d'un enfant rattaché`}
@@ -200,12 +221,13 @@ export default function Simulator() {
                   </div>
                 </details>
               </div>
-              </div>
-            </div>
+                </div>
+              </section>
 
-            <div className="card card-societe">
-              <div className="card-title">🏢 Société — SASU & EURL</div>
-              <div className="group-note">Options sans effet sur la micro-entreprise.</div>
+            <section className="card" aria-labelledby="h-societe">
+              <CardHead icone="societe" numero={3} titre="Société" id="h-societe" corpsId="corps-societe"
+                ouvert={ouvert.societe} onBasculer={basculer("societe")} resume={resumeSociete}>Options SASU &amp; EURL, sans effet en micro</CardHead>
+              <div id="corps-societe" className={corps("societe")}>
               <Field
                 label="Charges d'exploitation"
                 hint="Dépenses récurrentes (repas, logiciels, assurance, comptable…), matériel au prorata de son amortissement · hors rémunération, CESU et bureau à domicile · multipliées par 12 automatiquement · déductibles SASU & EURL"
@@ -223,12 +245,12 @@ export default function Simulator() {
 
               {/* Convention de mise à disposition */}
               <div className="loyer-card">
-                <div className="loyer-card-title" id="lbl-convention">🏠 Convention de mise à disposition — bureau à domicile</div>
+                <div className="loyer-card-title" id="lbl-convention">Bureau à domicile : convention de mise à disposition</div>
                 <div className="parts-btns" role="group" aria-labelledby="lbl-convention" style={{ marginBottom: "0.75rem" }}>
                   {[["aucune", "Aucune"], ["gratuite", "Gratuite", "frais remboursés"], ["loyer", "Avec loyer"]].map(([v, titre, detail]) => (
                     <button key={v} className={`parts-btn${convention === v ? " active" : ""}`} aria-pressed={convention === v}
                       onClick={() => choisirConvention(v)}
-                    >{titre}{detail && <span style={{fontSize:"0.65rem", display:"block", opacity:1}}>{detail}</span>}</button>
+                    >{titre}{detail && <small>{detail}</small>}</button>
                   ))}
                 </div>
                 {convention === "loyer" && <>
@@ -263,8 +285,8 @@ export default function Simulator() {
               </div>
 
               {/* CESU */}
-              <div className="loyer-card" style={{ marginTop: "0.75rem", borderColor: "#2d4a2d" }}>
-                <div className="loyer-card-title" style={{ color: "#86efac" }}>🎟️ Chèques CESU préfinancés (SASU & EURL)</div>
+              <div className="loyer-card">
+                <div className="loyer-card-title">Chèques CESU préfinancés</div>
                 <Field
                   label="Montant mensuel"
                   hint={`Multiplié par 12 automatiquement · plafond exonération ${fmt(PLAFOND_CESU)}/an`}
@@ -274,8 +296,8 @@ export default function Simulator() {
                   highlight
                 />
                 {depasseCesu && (
-                  <div className="loyer-note" style={{ color: "#fb923c" }}>
-                    ⚠ Le plafond annuel de {fmt(PLAFOND_CESU)} est dépassé. L'excédent ({fmt(cesuSaisi - PLAFOND_CESU)}) serait soumis à cotisations et à l'IR : il n'est pas pris en compte ici, les calculs retiennent {fmt(PLAFOND_CESU)}.
+                  <div className="loyer-note warn">
+                    Le plafond annuel de {fmt(PLAFOND_CESU)} est dépassé. L'excédent ({fmt(cesuSaisi - PLAFOND_CESU)}) serait soumis à cotisations et à l'IR : il n'est pas pris en compte ici, les calculs retiennent {fmt(PLAFOND_CESU)}.
                   </div>
                 )}
                 <div className="loyer-note">
@@ -290,30 +312,54 @@ export default function Simulator() {
                   <button
                     className={`parts-btn${tauxPS === TAUX_PS_PATRI ? " active" : ""}`} aria-pressed={tauxPS === TAUX_PS_PATRI}
                     onClick={() => choisirPS(TAUX_PS_PATRI)}
-                  >{pctFr(TAUX_PS_PATRI)} <span style={{fontSize:"0.65rem", display:"block", opacity:1}}>Patrimoine</span></button>
+                  >{pctFr(TAUX_PS_PATRI)} <small>Patrimoine</small></button>
                   <button
                     className={`parts-btn${tauxPS === TAUX_PS_PRO ? " active" : ""}`} aria-pressed={tauxPS === TAUX_PS_PRO}
                     onClick={() => choisirPS(TAUX_PS_PRO)}
-                  >{pctFr(TAUX_PS_PRO)} <span style={{fontSize:"0.65rem", display:"block", opacity:1}}>Activité pro</span></button>
+                  >{pctFr(TAUX_PS_PRO)} <small>Activité pro</small></button>
                 </div>
                 <div className="hint" style={{marginTop:"0.4rem"}}>9,7 % si le bénéfice relève d'une activité professionnelle · 18,6 % sinon (LFSS 2026). Pour l'administration, un président non rémunéré relève du 18,6 % (réponse ministérielle du 02/06/2026). La colonne « PS 0 % » reste affichée comme scénario de référence, contesté.</div>
               </div>
+              </div>
+            </section>
+          </aside>
+
+          {/* ── Résultats ── */}
+          <div className="results">
+          <SyntheseCollee synthese={synthese} cible={carte} />
+          <div ref={carte}><Synthese synthese={synthese} /></div>
+
+          <section className="panel" aria-labelledby="h-classement">
+            <div className="panel-head">
+              <h2 id="h-classement">Classement des statuts</h2>
+              <p>Net disponible par an, après impôts et cotisations</p>
             </div>
-          </div>
+            <Classement cols={cols} synthese={synthese} />
+          </section>
 
           {autresRev > 0 && (
-            <div className="info-note ir-note">
-              ℹ️ IR affiché = impôt <strong>dû à l'activité</strong> : IR avec autres revenus et activité, moins IR sur les seuls autres revenus ({fmt(autresRev)}). La TMI reste celle du foyer.
+            <div className="info-note">
+              IR affiché = impôt <strong>dû à l'activité</strong> : IR avec autres revenus et activité, moins IR sur les seuls autres revenus ({fmt(autresRev)}). La TMI reste celle du foyer.
             </div>
           )}
 
           {/* ── Tableau comparatif ── */}
+          <section className="panel" aria-labelledby="h-detail">
+            <div className="panel-head">
+              <h2 id="h-detail">Détail du calcul</h2>
+              <p className="desktop-only">Survolez un montant pour sa décomposition</p>
+            </div>
           {(() => {
-            const dividendes = cols.find(c => c.dividendes)?.dividendes;
             const motifs = cols.map(c => motifExclusion(c.r));
-            const { max: bestNet, gagne } = meilleur(cols.map(c => c.r), cols.map(c => c.comparable));
+            const classement = meilleur(cols.map(c => c.r), cols.map(c => c.comparable));
+            // Référence : le meilleur choix hors hypothèse (comme la synthèse) ; à défaut, le meilleur net classable
+            const gagne   = principal ? cols.map(c => c === principal) : classement.gagne;
+            const bestNet = principal ? principal.comparable : classement.max;
             const classesExclues = motifs.map((m, i) => m ? `excl-${i}` : "").filter(Boolean).join(" ");
+            const lignes = lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer, motifs });
             return (
+              <>
+              <DetailMobile cols={cols} principal={principal ?? cols.find((_, i) => classement.gagne[i])} motifs={motifs} lignes={lignes} />
               <div className="comp-table-wrap">
                 <table className={`comp-table ${classesExclues}`}>
                   <thead>
@@ -321,10 +367,10 @@ export default function Simulator() {
                       <th scope="col"><span className="sr-only">Poste</span></th>
                       {cols.map((c, i) => (
                         <th scope="col" key={c.key} className={gagne[i] ? "best-col" : ""}>
-                          {c.label}{c.sub && <><br /><span style={{fontSize:"0.85rem", opacity:0.75}}>{c.sub}</span></>}
+                          {c.label}{c.sub && <span className="col-sub">{c.sub}</span>}
                           {c.hypothese && <><br /><span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span></>}
-                          {motifs[i] && <><br /><span className="warn-badge">⚠ {MOTIFS[motifs[i]]}</span></>}
-                          {!motifs[i] && c.r.depassePlafond && <><br /><span className="warn-badge" title="Dépassement déclaré ponctuel : toléré une année">⚠ Plafond dépassé (ponctuel)</span></>}
+                          {motifs[i] && <><br /><span className="warn-badge">{MOTIFS[motifs[i]]}</span></>}
+                          {!motifs[i] && c.r.depassePlafond && <><br /><span className="warn-badge" title="Dépassement déclaré ponctuel : toléré une année">Plafond dépassé (ponctuel)</span></>}
                         </th>
                       ))}
                     </tr>
@@ -348,86 +394,29 @@ export default function Simulator() {
                         {detail ? "▾ Masquer le détail du calcul" : "▸ Voir le détail du calcul (revenus, prélèvements, TMI)"}
                       </button>
                     </td></tr>
-                    {detail && (<>
-                    <tr className="section-row"><td colSpan={cols.length + 1}>Charges d'exploitation</td></tr>
-                    <tr>
-                      <td>Charges d'exploitation ({fmt(charges)})</td>
-                      {cols.map(c => <td key={c.key} className={c.key === "micro" ? "red" : undefined}>
-                        {c.key === "micro" ? `− ${fmt(charges)} sur le net` : "payées par la société"}
-                      </td>)}
-                    </tr>
-                    <tr><td>Net disponible avant charges d'exploitation</td>
-                      {cols.map(c => <td key={c.key}>{fmt(c.r.disponible)}</td>)}
-                    </tr>
-                    <tr className="section-row"><td colSpan={cols.length + 1}>Revenus</td></tr>
-                    <tr><td>CA</td>{cols.map(c => <td key={c.key}>{fmt(ca)}</td>)}</tr>
-                    <tr><td>Charges déductibles</td>
-                      {cols.map(c => <td key={c.key}>{c.chargesDeductibles === null ? "—" : fmt(c.chargesDeductibles)}</td>)}
-                    </tr>
-                    {salaireBrut > 0 && <tr><td>Salaire net versé</td>
-                      {cols.map(c => <td key={c.key}>{c.salaireNet === null ? "—" : fmt(c.salaireNet)}</td>)}
-                    </tr>}
-                    {cols.some(c => c.recus.total > 0) && <tr><td>Reçu de la société hors salaire (loyer, frais, CESU)</td>
-                      {cols.map(c => <td key={c.key}>
-                        {c.recus.total > 0 ? <Tooltip lines={c.recus.lignes}>+ {fmt(c.recus.total)}</Tooltip> : "—"}
-                      </td>)}
-                    </tr>}
-                    <tr><td>{autresRev > 0 ? "Revenu imposable du foyer" : "Revenu imposable (IR)"}</td>
-                      {cols.map(c => <td key={c.key}>{fmt(c.r.revenuFiscal)}</td>)}
-                    </tr>
-                    <tr className="section-row"><td colSpan={cols.length + 1}>Prélèvements</td></tr>
-                    {cols.some(c => c.cotisations.total > 0) && (                    <tr><td>Cotisations sociales</td>
-                      {cols.map(c => (
-                        <td key={c.key} className="red">
-                          {c.cotisations.total > 0
-                            ? <Tooltip lines={c.cotisations.lignes}>− {fmt(c.cotisations.total)}</Tooltip>
-                            : "—"}
-                        </td>
-                      ))}
-                    </tr>)}
-                    {cols.some(c => c.psBnc > 0) && (                    <tr><td>Prélèvements sociaux (BNC)</td>
-                      {cols.map(c => <td key={c.key} className={c.psBnc > 0 ? "red" : undefined}>{c.psBnc > 0 ? `− ${fmt(c.psBnc)}` : "—"}</td>)}
-                    </tr>)}
-                    {cols.some(c => c.is) && (                    <tr><td>IS</td>
-                      {cols.map(c => <td key={c.key} className={c.is ? "red" : undefined}>
-                        {c.is ? <Tooltip lines={c.is.lignes}>− {fmt(c.is.total)}</Tooltip> : "—"}
-                      </td>)}
-                    </tr>)}
-                    {dividendes && (                    <tr><td>{dividendes?.libelle}</td>
-                      {cols.map(c => <td key={c.key} className={c.dividendes ? "red" : undefined}>
-                        {c.dividendes ? <Tooltip lines={c.dividendes.lignes}>− {fmt(c.dividendes.total)}</Tooltip> : "—"}
-                      </td>)}
-                    </tr>)}
-                    <tr><td>{autresRev > 0 ? "IR dû à l'activité" : "Impôt sur le revenu (IR)"}</td>
-                      {cols.map(c => <td key={c.key} className="red">
-                        {c.r.ir > 0
-                          ? <Tooltip lines={irTranches(c.r.revenuFiscal, foyer, autresRev)}>− {fmt(c.r.ir)}</Tooltip>
-                          : "—"}
-                      </td>)}
-                    </tr>
-                    {cols.some(c => c.r.psFoncier > 0) && <tr><td>{`PS sur revenus fonciers (${pctFr(TAUX_PS_FONCIER)})`}</td>
-                      {cols.map(c => <td key={c.key} className="red">{c.r.psFoncier > 0 ? `− ${fmt(c.r.psFoncier)}` : "—"}</td>)}
-                    </tr>}
-                    <tr style={{fontStyle:"italic"}}>
-                      <td style={{color:"#8493a8",fontSize:"0.85rem"}}>Net avant impôt personnel</td>
-                      {cols.map(c => <td key={c.key} style={{textAlign:"right",color:"#94a3b8"}}>{fmt(c.r.disponible + c.r.ir + (c.psBnc || 0) + (c.r.psFoncier || 0))}</td>)}
-                    </tr>
-                    {motifs.includes("tresorerie") && <tr><td>Trésorerie société</td>
-                      {cols.map((c, i) => motifs[i] === "tresorerie"
-                        ? <td key={c.key} className="deficit">− {fmt(-c.r.tresorerie)}</td>
-                        : <td key={c.key}>—</td>)}
-                    </tr>}
-                    <tr><td>TMI</td>
-                      {cols.map(c => <td key={c.key} className="gold">{pct(c.r.tmi)}</td>)}
-                    </tr>
-                    </>)}
+                    {detail && lignes.map(l => l.section ? (
+                      <tr className="section-row" key={l.section}><td colSpan={cols.length + 1}>{l.section}</td></tr>
+                    ) : (
+                      <tr className={l.secondaire ? "secondary" : undefined} key={l.key}>
+                        <td>{l.label}</td>
+                        {l.cellules.map((cellule, i) => (
+                          <td key={cols[i].key} className={cellule.classe}>
+                            {cellule.detail
+                              ? <Tooltip lines={cellule.detail}>{cellule.texte}</Tooltip>
+                              : cellule.texte ?? "—"}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
                 {micro.depassePlafond && <AlertePlafond tolere={depassementPonctuel} />}
                 {motifs.includes("tresorerie") && <AlerteTresorerie colonnes={cols.filter((_, i) => motifs[i] === "tresorerie")} />}
               </div>
+              </>
             );
           })()}
+          </section>
 
           <p className="disclaimer">
             Simulation indicative — barème IR {ANNEE_IMPOSITION} (revenus {ANNEE_REVENUS}).<br />
@@ -446,6 +435,7 @@ export default function Simulator() {
               {HYPOTHESES.map(h => <li key={h}>{h}</li>)}
             </ul>
           </details>
+          </div>
         </main>
       </div>
     </>
