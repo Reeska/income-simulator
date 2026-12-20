@@ -1,6 +1,6 @@
 import { useState, useId } from "react";
 import { PLAFOND_MICRO } from "../lib/calculs";
-import { fmt } from "../lib/format";
+import { fmt, pct } from "../lib/format";
 import { nomColonne } from "../lib/colonnes";
 import { motifExclusion } from "../lib/simulation";
 
@@ -33,15 +33,22 @@ const ICONES = {
   societe: <><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16" /><path d="M15 10h4a1 1 0 0 1 1 1v10" /><path d="M8 8h3M8 12h3M8 16h3" /><path d="M2 21h20" /></>,
 };
 
-export const CardHead = ({ icone, numero, titre, children, id }) => (
-  <div className="card-head">
+export const CardHead = ({ icone, numero, titre, children, id, corpsId, ouvert = true, onBasculer, resume }) => (
+  <div className={`card-head${ouvert ? "" : " ferme"}`}>
     <span className="card-icon" aria-hidden="true">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{ICONES[icone]}</svg>
     </span>
-    <div>
+    <div className="card-head-text">
       <h2 id={id}><span>{numero}.</span> {titre}</h2>
-      {children && <p>{children}</p>}
+      {children && <p className="card-role">{children}</p>}
+      {resume && <p className="card-resume">{resume}</p>}
     </div>
+    {onBasculer && (
+      <button type="button" className="card-toggle" aria-expanded={ouvert} aria-controls={corpsId}
+        aria-label={`${ouvert ? "Replier" : "Déplier"} la section ${titre}`} onClick={onBasculer}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+    )}
   </div>
 );
 
@@ -77,7 +84,10 @@ export const Field = ({ label, hint, value, onChange, highlight, prefix = "€",
 // Cellule « vs meilleur » ; un scénario exclu n'est pas comparé
 export const EcartCell = ({ exclu, gagne, diff }) => {
   if (exclu) return <td>hors classement</td>;
-  return <td className={gagne ? "zero" : "neg"}>{gagne ? "✓ meilleur" : `− ${fmt(Math.abs(diff))}`}</td>;
+  if (gagne) return <td className="zero">✓ meilleur</td>;
+  // un scénario d'hypothèse peut dépasser le meilleur choix : on montre l'écart sans le classer
+  if (diff > 0) return <td className="hyp-diff">+ {fmt(diff)}<span className="col-sub">hypothèse</span></td>;
+  return <td className="neg">− {fmt(Math.abs(diff))}</td>;
 };
 
 // Infobulle du badge « hypothèse » (colonne SASU IR à 0 % de prélèvements sociaux)
@@ -196,5 +206,50 @@ export const Classement = ({ cols, synthese }) => {
         </li>
       ))}
     </ol>
+  );
+};
+
+// Détail du calcul sur mobile : un statut à la fois, choisi par pastilles, au lieu du tableau large
+export const DetailMobile = ({ cols, principal, motifs, autresRev }) => {
+  const [choix, setChoix] = useState(null);
+  const c = cols.find(col => col.key === choix) ?? principal ?? cols[0];
+  if (!c) return null;
+  const i = cols.indexOf(c);
+  const moins = n => `− ${fmt(n)}`;
+  const lignes = [
+    ["Revenu imposable", fmt(c.r.revenuFiscal)],
+    c.cotisations.total > 0 && ["Cotisations sociales", moins(c.cotisations.total), true],
+    c.psBnc > 0 && ["Prélèvements sociaux (BNC)", moins(c.psBnc), true],
+    c.is && c.is.total > 0 && ["Impôt sur les sociétés", moins(c.is.total), true],
+    c.dividendes && c.dividendes.total > 0 && [c.dividendes.libelle, moins(c.dividendes.total), true],
+    c.r.ir > 0 && [autresRev > 0 ? "IR dû à l'activité" : "Impôt sur le revenu", moins(c.r.ir), true],
+    (c.r.psFoncier ?? 0) > 0 && ["PS sur revenus fonciers", moins(c.r.psFoncier), true],
+    motifs[i] === "tresorerie" && ["Trésorerie société", moins(-c.r.tresorerie), true],
+    ["Tranche marginale (TMI)", pct(c.r.tmi)],
+  ].filter(Boolean);
+  const ecart = principal && c !== principal && !motifs[i] ? c.comparable - principal.comparable : null;
+  return (
+    <div className="detail-mobile">
+      <div className="chips" role="group" aria-label="Statut affiché">
+        {cols.map(col => (
+          <button key={col.key} type="button" className={`chip${col === c ? " active" : ""}`} aria-pressed={col === c}
+            onClick={() => setChoix(col.key)}>{nomColonne(col)}</button>
+        ))}
+      </div>
+      {(c.hypothese || motifs[i]) && (
+        <p className="detail-mobile-note">
+          {c.hypothese ? "Scénario de référence : hypothèse contestée par l'administration." : `Hors classement : ${MOTIFS[motifs[i]].toLowerCase()}.`}
+        </p>
+      )}
+      <dl>
+        {lignes.map(([label, valeur, negatif]) => (
+          <div key={label} className="dm-ligne"><dt>{label}</dt><dd className={negatif ? "neg" : undefined}>{valeur}</dd></div>
+        ))}
+        <div className="dm-ligne dm-total">
+          <dt>Net / an<small>≈ {fmt(c.comparable / 12)} / mois</small></dt>
+          <dd>{fmt(c.comparable)}{ecart !== null && <small className={ecart >= 0 ? "pos" : "neg"}>{ecart >= 0 ? "+" : "−"} {fmt(Math.abs(ecart))} vs {nomColonne(principal)}</small>}</dd>
+        </div>
+      </dl>
+    </div>
   );
 };

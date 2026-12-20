@@ -303,3 +303,54 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
 button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ── Sections repliables (mobile uniquement) ── */
+.card-toggle { display: none; }
+.card-resume { display: none; }
+@media (max-width: 959px) {
+  .card-head { margin-bottom: 0; }
+  .card-head-text { flex: 1; min-width: 0; }
+  .card-toggle {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 44px; height: 44px; margin-right: -0.5rem; border: none; border-radius: 10px;
+    background: transparent; color: var(--muted); cursor: pointer;
+  }
+  .card-toggle:hover { background: var(--fill); }
+  .card-toggle svg { transition: transform 0.2s; transform: rotate(180deg); }
+  .card-head.ferme .card-toggle svg { transform: none; }
+  .card-head.ferme { border-bottom: none; }
+  .card-head.ferme .card-role { display: none; }
+  .card-head.ferme .card-resume { display: block; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card { padding-bottom: 0; }
+  .card-body { padding: 1.1rem 0 1.25rem; }
+  .card-body.replie { display: none; }
+}
+
+/* ── Détail du calcul : tableau sur grand écran, un statut à la fois sur mobile ── */
+.detail-mobile { display: none; }
+.comp-table td.hyp-diff { color: var(--hyp); font-weight: 600; }
+.comp-table td .col-sub { display: block; font-size: 0.72rem; font-weight: 400; }
+@media (max-width: 640px) {
+  .desktop-only, .comp-table { display: none; }
+  .comp-table-wrap { overflow: visible; margin: 0; }
+  .detail-mobile { display: flex; flex-direction: column; gap: 0.9rem; }
+  .chips { display: flex; gap: 0.5rem; overflow-x: auto; margin: 0 -1rem; padding: 0 1rem 0.25rem; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none; min-height: 40px; padding: 0 0.9rem; border-radius: 999px; border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--ink-2); font: inherit; font-size: 0.88rem; cursor: pointer; white-space: nowrap;
+  }
+  .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .detail-mobile-note { font-size: 0.8rem; color: var(--hyp); }
+  .detail-mobile dl { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+  .dm-ligne { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 1px solid var(--border); }
+  .dm-ligne dt { color: var(--ink-2); }
+  .dm-ligne dd { text-align: right; }
+  .dm-ligne dd.neg { color: var(--neg); }
+  .dm-total { border-bottom: none; padding-top: 0.9rem; }
+  .dm-total dt { font-weight: 600; color: var(--ink); }
+  .dm-total dd { font-weight: 700; font-size: 1.15rem; color: var(--accent); }
+  .dm-total small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+  .dm-total small.pos { color: var(--pos); font-weight: 600; }
+  .dm-total small.neg { color: var(--neg); font-weight: 600; }
+}

@@ -10,7 +10,7 @@ import { simuler, motifExclusion, meilleur } from "./lib/simulation";
 import { TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET } from "./lib/calculs";
 import { chargerParams, ecrire } from "./lib/storage";
 import {
-  Tooltip, Synthese, SyntheseMini, Classement, CardHead, Field, NumInput, EcartCell, MOTIFS, AlertePlafond, AlerteTresorerie, HYPOTHESE_PS0,
+  Tooltip, Synthese, SyntheseMini, Classement, CardHead, DetailMobile, principalDe, Field, NumInput, EcartCell, MOTIFS, AlertePlafond, AlerteTresorerie, HYPOTHESE_PS0,
 } from "./components/ui.jsx";
 
 const HYPOTHESES = [
@@ -87,6 +87,16 @@ export default function Simulator() {
 
   const cols = useMemo(() => construireColonnes(sim, { charges, salaireBrut, tauxPS }), [sim, charges, salaireBrut, tauxPS]);
   const synthese = useMemo(() => synthetiser(cols), [cols]);
+  const principal = principalDe(synthese);  // meilleur choix hors hypothèse : référence de la ligne « vs meilleur »
+
+  // Sur mobile, les sections du formulaire se replient ; seule « Activité » est ouverte au départ
+  const [ouvert, setOuvert] = useState({ activite: true, foyer: false, societe: false });
+  const basculer = cle => () => setOuvert(o => ({ ...o, [cle]: !o[cle] }));
+  const corps = cle => `card-body${ouvert[cle] ? "" : " replie"}`;
+  const libelleSituation = { seul: "Seul(e)", couple: "En couple", isole: "Parent isolé" }[situation];
+  const resumeActivite = tjm > 0 && jours > 0 ? `${fmt(tjm)} × ${jours} j = ${fmt(ca)}` : `CA ${fmt(ca)} / an`;
+  const resumeFoyer = `${libelleSituation} · ${enfants} enfant${enfants > 1 ? "s" : ""} · ${fr(parts)} part${parts > 1 ? "s" : ""}`;
+  const resumeSociete = `Charges ${fmt(chargesMois)} · salaire ${fmt(salaireMois)} / mois`;
 
   return (
     <>
@@ -110,7 +120,9 @@ export default function Simulator() {
           {/* ── Paramètres ── */}
           <aside className="side" aria-label="Vos paramètres">
               <section className="card" aria-labelledby="h-activite">
-                <CardHead icone="activite" numero={1} titre="Activité" id="h-activite">Ce que vous facturez</CardHead>
+                <CardHead icone="activite" numero={1} titre="Activité" id="h-activite" corpsId="corps-activite"
+                  ouvert={ouvert.activite} onBasculer={basculer("activite")} resume={resumeActivite}>Ce que vous facturez</CardHead>
+                <div id="corps-activite" className={corps("activite")}>
               {/* TJM + jours */}
               <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"0.75rem" }}>
                 <div className="field">
@@ -145,10 +157,13 @@ export default function Simulator() {
                   </label>
                 )}
               </div>
+                </div>
               </section>
 
               <section className="card" aria-labelledby="h-foyer">
-                <CardHead icone="foyer" numero={2} titre="Foyer fiscal" id="h-foyer">Pour le calcul de l'impôt</CardHead>
+                <CardHead icone="foyer" numero={2} titre="Foyer fiscal" id="h-foyer" corpsId="corps-foyer"
+                  ouvert={ouvert.foyer} onBasculer={basculer("foyer")} resume={resumeFoyer}>Pour le calcul de l'impôt</CardHead>
+                <div id="corps-foyer" className={corps("foyer")}>
               <Field
                 label={situation === "couple" ? "Autres revenus du foyer (conjoint inclus)" : "Autres revenus imposables"}
                 hint={`Salaires, revenus fonciers hors loyer bureau… · y compris ceux d'un enfant rattaché`}
@@ -204,10 +219,13 @@ export default function Simulator() {
                   </div>
                 </details>
               </div>
+                </div>
               </section>
 
             <section className="card" aria-labelledby="h-societe">
-              <CardHead icone="societe" numero={3} titre="Société" id="h-societe">Options SASU &amp; EURL, sans effet en micro</CardHead>
+              <CardHead icone="societe" numero={3} titre="Société" id="h-societe" corpsId="corps-societe"
+                ouvert={ouvert.societe} onBasculer={basculer("societe")} resume={resumeSociete}>Options SASU &amp; EURL, sans effet en micro</CardHead>
+              <div id="corps-societe" className={corps("societe")}>
               <Field
                 label="Charges d'exploitation"
                 hint="Dépenses récurrentes (repas, logiciels, assurance, comptable…), matériel au prorata de son amortissement · hors rémunération, CESU et bureau à domicile · multipliées par 12 automatiquement · déductibles SASU & EURL"
@@ -300,6 +318,7 @@ export default function Simulator() {
                 </div>
                 <div className="hint" style={{marginTop:"0.4rem"}}>9,7 % si le bénéfice relève d'une activité professionnelle · 18,6 % sinon (LFSS 2026). Pour l'administration, un président non rémunéré relève du 18,6 % (réponse ministérielle du 02/06/2026). La colonne « PS 0 % » reste affichée comme scénario de référence, contesté.</div>
               </div>
+              </div>
             </section>
           </aside>
 
@@ -325,14 +344,19 @@ export default function Simulator() {
           <section className="panel" aria-labelledby="h-detail">
             <div className="panel-head">
               <h2 id="h-detail">Détail du calcul</h2>
-              <p>Survolez un montant pour sa décomposition</p>
+              <p className="desktop-only">Survolez un montant pour sa décomposition</p>
             </div>
           {(() => {
             const dividendes = cols.find(c => c.dividendes)?.dividendes;
             const motifs = cols.map(c => motifExclusion(c.r));
-            const { max: bestNet, gagne } = meilleur(cols.map(c => c.r), cols.map(c => c.comparable));
+            const classement = meilleur(cols.map(c => c.r), cols.map(c => c.comparable));
+            // Référence : le meilleur choix hors hypothèse (comme la synthèse) ; à défaut, le meilleur net classable
+            const gagne   = principal ? cols.map(c => c === principal) : classement.gagne;
+            const bestNet = principal ? principal.comparable : classement.max;
             const classesExclues = motifs.map((m, i) => m ? `excl-${i}` : "").filter(Boolean).join(" ");
             return (
+              <>
+              <DetailMobile cols={cols} principal={principal ?? cols.find((_, i) => classement.gagne[i])} motifs={motifs} autresRev={autresRev} />
               <div className="comp-table-wrap">
                 <table className={`comp-table ${classesExclues}`}>
                   <thead>
@@ -445,6 +469,7 @@ export default function Simulator() {
                 {micro.depassePlafond && <AlertePlafond tolere={depassementPonctuel} />}
                 {motifs.includes("tresorerie") && <AlerteTresorerie colonnes={cols.filter((_, i) => motifs[i] === "tresorerie")} />}
               </div>
+              </>
             );
           })()}
           </section>
