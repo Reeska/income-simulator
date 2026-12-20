@@ -2,42 +2,48 @@ import { useState, useId } from "react";
 import { PLAFOND_MICRO } from "../lib/calculs";
 import { fmt } from "../lib/format";
 import { nomColonne } from "../lib/colonnes";
+import { motifExclusion } from "../lib/simulation";
 
 export const Tooltip = ({ children, lines }) => {
   const [show, setShow] = useState(false);
   if (!lines || lines.length === 0) return <>{children}</>;
   return (
-    <span style={{position:"relative", cursor:"help", display:"inline-block"}}
+    <span className="tip"
       tabIndex={0} role="button" aria-expanded={show}
       onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)}
       onFocus={() => setShow(true)} onBlur={() => setShow(false)}
       onKeyDown={e => { if (e.key === "Escape") setShow(false); }}>
       {children}
-      {show && <span role="tooltip" style={{
-        position:"absolute", bottom:"calc(100% + 8px)", right:"-0.5rem",
-        background:"#1e2736", border:"1px solid #c9a96e50",
-        borderRadius:"10px", padding:"0.7rem 0.9rem",
-        minWidth:"220px", zIndex:200,
-        boxShadow:"0 8px 30px #00000080", whiteSpace:"nowrap",
-      }}>
+      {show && <span role="tooltip" className="tip-box">
         {lines.map((l, i) => (
-          <span key={i} style={{
-            display:"flex", justifyContent:"space-between", gap:"1.5rem",
-            fontSize:"0.76rem", lineHeight:"1.7",
-            color: l.sub ? "#8493a8" : "#94a3b8",
-            fontWeight: l.bold ? 700 : 400,
-            borderTop: l.bold ? "1px solid #30363d" : "none",
-            marginTop: l.bold ? "0.3rem" : 0,
-            paddingTop: l.bold ? "0.3rem" : 0,
-          }}>
+          <span key={i} className={`tip-line${l.sub ? " sub" : ""}${l.bold ? " bold" : ""}`}>
             <span>{l.label}</span>
-            <span style={{color: l.red ? "#f87171" : l.bold ? "#f8f5ee" : "#e2e8f0"}}>{l.value}</span>
+            <span className={`v${l.red ? " red" : ""}`}>{l.value}</span>
           </span>
         ))}
       </span>}
     </span>
   );
 };
+
+// En-tête d'une carte de saisie : icône, titre numéroté, rôle de la section
+const ICONES = {
+  activite: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></>,
+  foyer: <><path d="M3 11 12 4l9 7" /><path d="M5 10v10h14V10" /></>,
+  societe: <><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16" /><path d="M15 10h4a1 1 0 0 1 1 1v10" /><path d="M8 8h3M8 12h3M8 16h3" /><path d="M2 21h20" /></>,
+};
+
+export const CardHead = ({ icone, numero, titre, children, id }) => (
+  <div className="card-head">
+    <span className="card-icon" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{ICONES[icone]}</svg>
+    </span>
+    <div>
+      <h2 id={id}><span>{numero}.</span> {titre}</h2>
+      {children && <p>{children}</p>}
+    </div>
+  </div>
+);
 
 // Champ numérique : garde la saisie brute (champ vidable, pas de « 0900 »), borne à ≥ 0
 export const NumInput = ({ id, value, onChange, ...rest }) => {
@@ -82,64 +88,113 @@ export const MOTIFS = { tresorerie: "Trésorerie négative", plafond: "Plafond d
 export const AlertePlafond = ({ tolere }) => (
   <div className="warn-block">
     {tolere
-      ? <>⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)}), déclaré ponctuel : la micro reste classée. Le régime n'est conservé que si le chiffre d'affaires repasse sous le plafond l'année suivante ; deux années consécutives au-dessus entraînent la sortie au 1<sup>er</sup> janvier suivant. L'année de création, le plafond est ajusté au prorata du temps d'activité.</>
-      : <>⚠ Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)}) : la micro est exclue du classement, car un dépassement chaque année la rend inaccessible. Un dépassement isolé est toléré (sortie seulement après deux années consécutives) : cochez « dépassement ponctuel » pour la classer.</>}
+      ? <><strong>Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)}), déclaré ponctuel</strong> : la micro reste classée. Le régime n'est conservé que si le chiffre d'affaires repasse sous le plafond l'année suivante ; deux années consécutives au-dessus entraînent la sortie au 1<sup>er</sup> janvier suivant. L'année de création, le plafond est ajusté au prorata du temps d'activité.</>
+      : <><strong>Plafond micro BNC dépassé ({fmt(PLAFOND_MICRO)})</strong> : la micro est exclue du classement, car un dépassement chaque année la rend inaccessible. Un dépassement isolé est toléré (sortie seulement après deux années consécutives) : cochez « dépassement ponctuel » pour la classer.</>}
   </div>
 );
 
 // Scénarios que la société ne peut pas financer : le net affiché n'est pas réalisable
 export const AlerteTresorerie = ({ colonnes }) => (
   <div className="warn-block">
-    ⚠ La société ne peut pas financer {colonnes.map(c => `${nomColonne(c)} (il manque ${fmt(-c.r.tresorerie)})`).join(", ")} : CA − charges − loyer − frais − CESU − salaire − cotisations est négatif. Ce net n'est pas réalisable, le scénario est exclu du classement.
+    <strong>Trésorerie insuffisante.</strong> La société ne peut pas financer {colonnes.map(c => `${nomColonne(c)} (il manque ${fmt(-c.r.tresorerie)})`).join(", ")} : CA − charges − loyer − frais − CESU − salaire − cotisations est négatif. Ce net n'est pas réalisable, le scénario est exclu du classement.
   </div>
 );
 
-// Résumé flottant : le meilleur choix reste visible pendant la saisie.
+// Résumé du meilleur choix : grande carte (collée en haut sur ordinateur) et barre compacte sur mobile.
 // Si le gagnant repose sur une hypothèse à confirmer, c'est le meilleur choix hors hypothèse qui est mis en avant.
+export const principalDe = synthese => (synthese.gagnant?.hypothese ? synthese.gagnantFiable : synthese.gagnant);
+
+export const SyntheseMini = ({ synthese }) => {
+  const principal = principalDe(synthese) ?? synthese.gagnant;
+  if (!principal) return null;
+  return (
+    <div className="synthese-mini" aria-hidden="true">
+      <div>
+        <div className="synthese-lbl">Meilleur choix</div>
+        <div className="synthese-mini-nom">{nomColonne(principal)}</div>
+      </div>
+      <div className="synthese-mini-val">{fmt(principal.comparable / 12)} <small>/ mois</small></div>
+    </div>
+  );
+};
+
 export const Synthese = ({ synthese }) => {
   const { gagnant, deuxieme, ecart, gagnantFiable, deuxiemeFiable, ecartFiable, exclus } = synthese;
   const reference = gagnant?.hypothese ? gagnant : null;           // scénario de référence, relégué en second plan
   const principal = reference ? gagnantFiable : gagnant;           // option mise en avant
   const suivant   = reference ? deuxiemeFiable : deuxieme;
   const ecartPrincipal = reference ? ecartFiable : ecart;
+  const horsClassement = exclus.length > 0 && (
+    <p className="synthese-sub">
+      Hors classement : {exclus.map(({ colonne, motif }) => `${nomColonne(colonne)} (${MOTIFS[motif].toLowerCase()})`).join(" · ")}
+    </p>
+  );
   return (
     <section className="synthese" aria-label="Synthèse : meilleur choix" aria-live="polite">
-      {principal ? (
-        <>
-          <div className="synthese-main">
-            <span className="synthese-lbl">{reference ? "Meilleur choix hors hypothèse" : "Meilleur net"}</span>
+      <div className="synthese-main">
+        {principal ? (
+          <>
+            <span className="synthese-lbl">{reference ? "Meilleur choix hors hypothèse" : "Meilleur choix"}</span>
             <strong className="synthese-nom">{nomColonne(principal)}</strong>
-            <span className="synthese-mois-fort">{fmt(principal.comparable / 12)} / mois</span>
-            <span className="synthese-val">{fmt(principal.comparable)} / an</span>
-            {ecartPrincipal !== null && <span className="synthese-ecart">+ {fmt(ecartPrincipal)} vs {nomColonne(suivant)}</span>}
-          </div>
-          {reference && (
-            <div className="synthese-sub">
-              Scénario de référence <span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span>{" "}
-              <strong>{nomColonne(reference)}</strong> : {fmt(reference.comparable / 12)} / mois · {fmt(reference.comparable)} / an
-              {" "}(+ {fmt(reference.comparable - principal.comparable)}, hypothèse contestée par l'administration)
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="synthese-main">
-          <strong className="synthese-nom">{gagnant ? nomColonne(gagnant) : "Aucun scénario classable"}</strong>
-          {gagnant ? (
-            <>
-              <span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span>
-              <span className="synthese-mois-fort">{fmt(gagnant.comparable / 12)} / mois</span>
-              <span className="synthese-ecart">Seul scénario classable, et il repose sur une hypothèse à confirmer.</span>
-            </>
-          ) : (
-            <span className="synthese-ecart">CA nul, trésorerie négative ou plafond dépassé : voir les alertes ci-dessous.</span>
-          )}
-        </div>
-      )}
-      {exclus.length > 0 && (
-        <div className="synthese-sub">
-          Hors classement : {exclus.map(({ colonne, motif }) => `${nomColonne(colonne)} (${MOTIFS[motif].toLowerCase()})`).join(" · ")}
+            <span className="synthese-mois-fort">{fmt(principal.comparable / 12)} <small>net / mois</small></span>
+            <span className="synthese-val">
+              {fmt(principal.comparable)} / an
+              {ecartPrincipal !== null && <> · <span className="synthese-ecart">+ {fmt(ecartPrincipal)}</span> vs {nomColonne(suivant)}</>}
+            </span>
+          </>
+        ) : gagnant ? (
+          <>
+            <span className="synthese-lbl">Seul scénario classable</span>
+            <strong className="synthese-nom">{nomColonne(gagnant)}</strong>
+            <span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span>
+            <span className="synthese-mois-fort">{fmt(gagnant.comparable / 12)} <small>net / mois</small></span>
+            <span className="synthese-val">Il repose sur une hypothèse à confirmer.</span>
+          </>
+        ) : (
+          <>
+            <span className="synthese-lbl">Meilleur choix</span>
+            <strong className="synthese-nom">Aucun scénario classable</strong>
+            <span className="synthese-val">CA nul, trésorerie négative ou plafond dépassé : voir les alertes ci-dessous.</span>
+          </>
+        )}
+        {!reference && horsClassement}
+      </div>
+      {reference && principal && (
+        <div className="synthese-ref">
+          <span className="hyp-badge" title={HYPOTHESE_PS0}>Hypothèse contestée</span>
+          <span className="synthese-ref-nom">{nomColonne(reference)}</span>
+          <span className="synthese-ref-val">{fmt(reference.comparable / 12)} <small>/ mois</small></span>
+          <p className="synthese-sub">
+            + {fmt(reference.comparable - principal.comparable)} / an si aucun prélèvement social n'est dû sur le bénéfice.
+            L'administration applique 18,6 % au président non rémunéré : scénario de référence seulement.
+          </p>
+          {horsClassement}
         </div>
       )}
     </section>
+  );
+};
+
+// Classement en barres, du meilleur net au moins bon ; exclus et hypothèses signalés
+export const Classement = ({ cols, synthese }) => {
+  const principal = principalDe(synthese);
+  const max = Math.max(...cols.map(c => c.comparable), 1);
+  const lignes = [...cols].sort((a, b) => b.comparable - a.comparable).map(c => {
+    const motif = motifExclusion(c.r);
+    const etat = motif ? "exclu" : c.hypothese ? "hyp" : c === principal ? "best" : "";
+    const mention = motif ? "hors classement" : c.hypothese ? "hypothèse" : c === principal ? "meilleur choix" : null;
+    const delta = !motif && !c.hypothese && principal && c !== principal ? c.comparable - principal.comparable : null;
+    return { c, etat, mention, delta, largeur: `${Math.max(0, c.comparable / max) * 100}%` };
+  });
+  return (
+    <ol className="classement">
+      {lignes.map(({ c, etat, mention, delta, largeur }) => (
+        <li key={c.key} className={etat}>
+          <span className="cl-nom">{nomColonne(c)}{mention && <small>{mention}</small>}</span>
+          <span className="cl-track" aria-hidden="true"><span className="cl-bar" style={{ width: largeur, display: "block" }} /></span>
+          <span className="cl-val">{fmt(c.comparable)}{delta !== null && delta < 0 && <span className="cl-delta">− {fmt(-delta)}</span>}</span>
+        </li>
+      ))}
+    </ol>
   );
 };
