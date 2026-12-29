@@ -38,12 +38,12 @@ export default function PageCdi() {
 
   return (
     <div className="app">
-      <Entete page="cdi" sousTitre="Quel TJM pour remplacer votre CDI ? Le tarif qui laisse le même net que votre salaire" />
+      <Entete page="cdi" sousTitre="Quel TJM pour remplacer votre salaire ? CDI, CDD… à net égal" />
 
       <main className="layout">
         <aside className="side" aria-label="Vos paramètres">
           <section className="card" aria-labelledby="h-salaire">
-            <CardHead icone="activite" numero={1} titre="Votre CDI" id="h-salaire">Ce que vous gagnez aujourd'hui</CardHead>
+            <CardHead icone="activite" numero={1} titre="Votre salaire" id="h-salaire">Ce que vous gagnez aujourd'hui</CardHead>
             <div className="card-body">
               <Field label="Salaire brut annuel" hint="Primes et 13e mois compris" value={p.cdiBrut} suffix="€ / an" placeholder="ex. 45000" onChange={maj("cdiBrut")} />
               <Field label="Avantages" hint="Montant net par an : tickets restaurant, mutuelle, intéressement…" value={p.cdiAvantages} suffix="€ / an" placeholder="ex. 1500" onChange={maj("cdiAvantages")} />

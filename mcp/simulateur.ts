@@ -55,11 +55,11 @@ export const schemaBalayer = z.strictObject({
 
 // Le CA est le résultat cherché : ni lui, ni le dépassement ponctuel (un revenu durable ne peut pas s'en servir)
 export const schemaTjmEquivalent = z.strictObject(champs).omit({ chiffreAffairesAnnuel: true, depassementPonctuel: true }).extend({
-  autresRevenusAnnuels: champs.autresRevenusAnnuels.describe("Autres revenus imposables du foyer, en euros PAR AN et après abattement, SANS le salaire de CDI comparé (ex. salaire du conjoint)"),
-  salaireBrutAnnuelCDI: z.number().min(0).max(1e6).describe("Salaire brut du CDI à égaler, en euros PAR AN, primes et 13e mois compris"),
-  avantagesNetsAnnuelsCDI: montant(1e5, "Avantages nets non imposés du CDI, en euros PAR AN (tickets restaurant, mutuelle, intéressement…)"),
+  autresRevenusAnnuels: champs.autresRevenusAnnuels.describe("Autres revenus imposables du foyer, en euros PAR AN et après abattement, SANS le salaire comparé (ex. salaire du conjoint)"),
+  salaireBrutAnnuelCDI: z.number().min(0).max(1e6).describe("Salaire brut à égaler (CDI, CDD…), en euros PAR AN, primes et 13e mois compris"),
+  avantagesNetsAnnuelsCDI: montant(1e5, "Avantages nets non imposés du salariat, en euros PAR AN (tickets restaurant, mutuelle, intéressement…)"),
   joursFactures: z.number().int().min(1).max(366).default(200).describe("Jours facturés par an en freelance"),
-  primeRisquePourcent: montant(100, "Majoration facultative du TJM en %, pour compenser la protection du CDI (chômage, prévoyance, intercontrats)"),
+  primeRisquePourcent: montant(100, "Majoration facultative du TJM en %, pour compenser la protection du salariat (chômage, prévoyance, intercontrats)"),
 });
 
 export type Situation = z.output<typeof schemaSimuler>;
@@ -230,7 +230,7 @@ export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
   const alertes = [
     "À net égal, le freelance n'a ni congés payés ni assurance chômage, et a une protection sociale plus faible : le dire avec le TJM.",
   ];
-  if (saisie.autresRev > 0) alertes.push("autresRevenusAnnuels ne doit pas contenir le salaire de CDI comparé.");
+  if (saisie.autresRev > 0) alertes.push("autresRevenusAnnuels ne doit pas contenir le salaire comparé.");
   if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0) {
     alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)}.`);
   }

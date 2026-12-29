@@ -65,7 +65,7 @@ export default function EquivalentCdi({ saisie, jours, tjm, brut, avantages, pri
             </p>
           )}
           <p className="hint">
-            À net égal, le CDI garde des avantages que le freelance n'a pas : congés payés, assurance chômage, retraite et prévoyance, sans intercontrats. Voir « Hypothèses et limites ».
+            À net égal, le salariat garde des avantages que le freelance n'a pas : congés payés, assurance chômage, retraite et prévoyance, sans intercontrats. Voir « Hypothèses et limites ».
           </p>
         </>
       )}
