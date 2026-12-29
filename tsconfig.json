@@ -7,8 +7,9 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
+    "types": ["node"],
     "isolatedModules": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src/lib"]
+  "include": ["src/lib", "mcp"]
 }

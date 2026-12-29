@@ -152,3 +152,6 @@ export function synthetiser(cols: Colonne[]): Synthese {
     exclus: cols.flatMap(c => { const motif = motifExclusion(c.r); return motif ? [{ colonne: c, motif }] : []; }),
   };
 }
+
+// Meilleur choix mis en avant : un scénario qui repose sur une hypothèse n'est jamais retenu à ce titre
+export const principalDe = (s: Synthese): Colonne | null => (s.gagnant?.hypothese ? s.gagnantFiable : s.gagnant);

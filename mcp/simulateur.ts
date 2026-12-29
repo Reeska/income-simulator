@@ -1,0 +1,202 @@
+// Logique des outils MCP : valide la saisie, appelle src/lib et met le résultat en forme.
+// Aucune règle fiscale ici, et rien qui dépende du transport (stdio aujourd'hui, HTTP ensuite).
+import { z } from "zod";
+import { partsFoyer, PLAFOND_CESU, PLAFOND_MICRO, TAUX_PS_PATRI, TAUX_PS_PRO } from "../src/lib/calculs";
+import { ANNEE_IMPOSITION, ANNEE_REVENUS } from "../src/lib/bareme2026";
+import { construireColonnes, synthetiser, nomColonne, principalDe } from "../src/lib/colonnes";
+import type { Colonne } from "../src/lib/colonnes";
+import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";
+import type { Convention } from "../src/lib/simulation";
+import { SITUATIONS } from "../src/lib/storage";
+import { HYPOTHESES } from "../src/lib/hypotheses";
+import { pctFr } from "../src/lib/format";
+
+const montant = (max: number, description: string) => z.number().min(0).max(max).default(0).describe(description);
+
+const champs = {
+  chiffreAffairesAnnuel: z.number().min(0).max(1e8).describe("CA hors taxes en euros PAR AN (TJM × jours facturés)"),
+  chargesMensuelles: montant(1e7, "Charges d'exploitation en euros PAR MOIS, hors rémunération, CESU et bureau à domicile"),
+  salaireBrutMensuel: montant(1e7, "Salaire brut du président en euros PAR MOIS (SASU uniquement)"),
+  loyerMensuel: montant(1e6, "Loyer du bureau à domicile versé par la société, en euros PAR MOIS. Incompatible avec fraisOccupationMensuels"),
+  fraisOccupationMensuels: montant(1e6, "Frais réels d'occupation remboursés par la société (mise à disposition gratuite), en euros PAR MOIS"),
+  cesuMensuel: montant(1e6, `CESU préfinancés en euros PAR MOIS (exonérés jusqu'à ${PLAFOND_CESU} € par an)`),
+  autresRevenusAnnuels: montant(1e8, "Autres revenus imposables du foyer, en euros PAR AN et APRÈS abattement, comme le « revenu net imposable » de l'avis d'impôt. Pour un salaire connu par la fiche de paie, retirer d'abord l'abattement de 10 % : 30 000 € de salaire net imposable donnent 27 000"),
+  situation: z.enum(SITUATIONS).default("seul").describe("seul, couple ou isole (parent isolé)"),
+  enfants: z.number().int().min(0).max(10).default(0).describe("Enfants à charge"),
+  enfantsAlternes: z.number().int().min(0).max(10).default(0).describe("Parmi les enfants, ceux en résidence alternée"),
+  parts: z.number().min(1).max(10).optional().describe("Parts fiscales, seulement pour forcer une valeur : sinon déduites de la situation et des enfants"),
+  tauxPrelevementsSociaux: z.union([z.literal(TAUX_PS_PATRI), z.literal(TAUX_PS_PRO)]).default(TAUX_PS_PATRI)
+    .describe(`Prélèvements sociaux sur le bénéfice en SASU IR : ${TAUX_PS_PATRI} (patrimoine, position de l'administration) ou ${TAUX_PS_PRO} (activité professionnelle)`),
+  depassementPonctuel: z.boolean().default(false).describe(`Dépassement du plafond micro (${PLAFOND_MICRO} €) une seule année : la micro reste classée`),
+};
+
+export const PARAMETRES_BALAYABLES = [
+  "chiffreAffairesAnnuel", "chargesMensuelles", "salaireBrutMensuel", "loyerMensuel",
+  "fraisOccupationMensuels", "cesuMensuel", "autresRevenusAnnuels",
+] as const;
+
+// Paramètres que le dirigeant choisit. Pour les autres (CA, charges, autres revenus), le net varie
+// toujours dans le même sens : un « optimum » ne serait que l'une des bornes du balayage.
+const PARAMETRES_DE_DECISION: readonly string[] = [
+  "salaireBrutMensuel", "loyerMensuel", "fraisOccupationMensuels", "cesuMensuel",
+];
+
+export const schemaSimuler = z.strictObject(champs);
+export const schemaBalayer = z.strictObject({
+  ...champs,
+  chiffreAffairesAnnuel: champs.chiffreAffairesAnnuel.optional(),
+  parametre: z.enum(PARAMETRES_BALAYABLES).describe("Paramètre à faire varier"),
+  de: z.number().min(0).max(1e8).describe("Première valeur, dans l'unité du paramètre"),
+  a: z.number().min(0).max(1e8).describe("Dernière valeur, dans l'unité du paramètre"),
+  points: z.number().int().min(2).max(101).default(11).describe("Nombre de valeurs calculées, bornes comprises"),
+});
+
+export type Situation = z.output<typeof schemaSimuler>;
+
+const euros = (n: number) => Math.round(n);
+
+const AVERTISSEMENT = "Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.";
+const BAREME = { anneeImposition: ANNEE_IMPOSITION, anneeRevenus: ANNEE_REVENUS };
+
+function calculer(s: Situation) {
+  if (s.loyerMensuel > 0 && s.fraisOccupationMensuels > 0) {
+    throw new Error("loyerMensuel et fraisOccupationMensuels s'excluent : une seule convention de mise à disposition.");
+  }
+  if (s.enfantsAlternes > s.enfants) throw new Error("enfantsAlternes ne peut pas dépasser enfants.");
+  const convention: Convention = s.loyerMensuel > 0 ? CONVENTIONS[2] : s.fraisOccupationMensuels > 0 ? CONVENTIONS[1] : CONVENTIONS[0];
+  const parts = s.parts ?? partsFoyer(s.situation, s.enfants, s.enfantsAlternes);
+  const charges = s.chargesMensuelles * 12;
+  const salaireBrut = s.salaireBrutMensuel * 12;
+  const sim = simuler({
+    ca: s.chiffreAffairesAnnuel, charges, loyer: s.loyerMensuel, frais: s.fraisOccupationMensuels, cesu: s.cesuMensuel,
+    salaireBrut, autresRev: s.autresRevenusAnnuels, parts, situation: s.situation,
+    alterneSeule: s.enfants > 0 && s.enfantsAlternes === s.enfants,
+    tauxPS: s.tauxPrelevementsSociaux, convention, depassementPonctuel: s.depassementPonctuel,
+  });
+  const cols = construireColonnes(sim, { charges, salaireBrut, tauxPS: s.tauxPrelevementsSociaux });
+  const synthese = synthetiser(cols);
+  const meilleur = principalDe(synthese);
+
+  const alertes: string[] = [];
+  if (sim.depasseCesu) alertes.push(`CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`);
+  if (synthese.gagnant?.hypothese) {
+    alertes.push(`${nomColonne(synthese.gagnant)} affiche le net le plus élevé, mais repose sur une hypothèse contestée par l'administration : ne pas le présenter comme le meilleur choix.`);
+  }
+  if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0 && s.chiffreAffairesAnnuel > 0) {
+    alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)} : le préciser avec ce résultat.`);
+  }
+  if (s.autresRevenusAnnuels > 0) {
+    alertes.push("L'impôt sur le revenu affiché est seulement la part due à l'activité : l'impôt sur les autres revenus n'est pas déduit. Ne pas additionner un net et les autres revenus en présentant le total comme un revenu du foyer après impôt.");
+  }
+  if (!meilleur) {
+    alertes.push(
+      synthese.gagnant ? "Aucun scénario n'est classable sans hypothèse contestée."
+        : s.chiffreAffairesAnnuel <= 0 ? "Chiffre d'affaires nul : aucun scénario à classer."
+          : "Aucun scénario n'est réalisable avec cette saisie.",
+    );
+  }
+  return { cols, meilleur, parts, convention, alertes };
+}
+
+function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
+  const motif = motifExclusion(c.r);
+  const rang = classes.indexOf(c);
+  return {
+    id: c.key,
+    nom: nomColonne(c),
+    rang: rang < 0 ? null : rang + 1,
+    exclu: motif,
+    hypothese: !!c.hypothese,
+    // null : un scénario exclu n'a pas de net à présenter
+    netAnnuel: motif ? null : euros(c.comparable),
+    netMensuel: motif ? null : euros(c.comparable / 12),
+    ecartAvecMeilleur: meilleur && !motif ? euros(c.comparable - meilleur.comparable) : null,
+    detail: {
+      revenuImposable: euros(c.r.revenuFiscal),
+      trancheMarginale: c.r.tmi,
+      impotSurLeRevenu: euros(c.r.ir),
+      cotisationsSociales: euros(c.cotisations.total),
+      prelevementsSociaux: euros(c.psBnc + (c.r.psFoncier ?? 0)),
+      impotSurLesSocietes: c.is ? euros(c.is.total) : 0,
+      taxationDividendes: c.dividendes ? euros(c.dividendes.total) : 0,
+      recuHorsSalaire: euros(c.recus.total),
+      salaireNet: c.salaireNet === null ? null : euros(c.salaireNet),
+      ...(motif === "tresorerie" ? { tresorerieManquante: euros(-(c.r.tresorerie ?? 0)) } : {}),
+    },
+  };
+}
+
+export function outilSimuler(s: Situation) {
+  const { cols, meilleur, parts, convention, alertes } = calculer(s);
+  // Seuls les scénarios réalisables et sans hypothèse contestée reçoivent un rang
+  const classes = cols.filter(c => !c.hypothese && !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
+  return {
+    meilleur: meilleur ? { nom: nomColonne(meilleur), netAnnuel: euros(meilleur.comparable), netMensuel: euros(meilleur.comparable / 12) } : null,
+    statuts: cols.map(c => statut(c, meilleur, classes)),
+    saisieRetenue: { ...s, parts, convention },
+    alertes,
+    bareme: BAREME,
+    avertissement: AVERTISSEMENT,
+  };
+}
+
+export function outilBalayer({ parametre, de, a, points, ...base }: z.output<typeof schemaBalayer>) {
+  if (parametre !== "chiffreAffairesAnnuel" && base.chiffreAffairesAnnuel === undefined) {
+    throw new Error("chiffreAffairesAnnuel est requis, sauf quand c'est le paramètre balayé.");
+  }
+  // Les bornes du balayage suivent celles du paramètre balayé
+  if (![de, a].every(v => champs[parametre].safeParse(v).success)) {
+    throw new Error(`de et a sortent des valeurs acceptées pour ${parametre}.`);
+  }
+  const calculs = Array.from({ length: points }, (_, i) => {
+    const valeur = Math.round((de + (a - de) * i / (points - 1)) * 100) / 100;
+    return { valeur, ...calculer({ ...base, chiffreAffairesAnnuel: base.chiffreAffairesAnnuel ?? 0, [parametre]: valeur }) };
+  });
+  const resultats = calculs.map(({ valeur, cols, meilleur }) => ({
+    valeur,
+    meilleur: meilleur ? { id: meilleur.key, nom: nomColonne(meilleur), netAnnuel: euros(meilleur.comparable) } : null,
+    // null : scénario hors classement à cette valeur
+    netsAnnuels: Object.fromEntries(cols.map(c => [c.key, motifExclusion(c.r) ? null : euros(c.comparable)])),
+  }));
+  const changements = resultats.slice(1).flatMap((r, i) => {
+    const avant = resultats[i]!;
+    return r.meilleur?.id === avant.meilleur?.id ? []
+      : [{ entre: avant.valeur, et: r.valeur, de: avant.meilleur?.nom ?? null, vers: r.meilleur?.nom ?? null }];
+  });
+
+  // Première valeur qui donne le net le plus élevé, parmi celles où il y en a un
+  const maximum = (nets: { valeur: number; netAnnuel: number | null }[]) =>
+    nets.reduce<{ valeur: number; netAnnuel: number } | null>(
+      (max, { valeur, netAnnuel }) => (netAnnuel !== null && (!max || netAnnuel > max.netAnnuel) ? { valeur, netAnnuel } : max), null);
+  const decision = PARAMETRES_DE_DECISION.includes(parametre);
+  const optimum = decision ? maximum(resultats.map(r => ({ valeur: r.valeur, netAnnuel: r.meilleur?.netAnnuel ?? null }))) : null;
+
+  // Chaque alerte avec les valeurs balayées auxquelles elle s'applique
+  const alertes = [...new Set(calculs.flatMap(c => c.alertes))]
+    .map(message => ({ message, valeurs: calculs.filter(c => c.alertes.includes(message)).map(c => c.valeur) }));
+  const saisieRetenue: Record<string, unknown> = {
+    ...base, parts: calculs[0]!.parts, conventions: [...new Set(calculs.map(c => c.convention))],
+  };
+  delete saisieRetenue[parametre]; // c'est lui qui varie
+
+  return {
+    parametre,
+    points: resultats,
+    changementsDeMeilleur: changements,
+    optimum: optimum && { ...optimum, ...resultats.find(r => r.valeur === optimum.valeur)!.meilleur },
+    optimumParStatut: decision
+      ? Object.fromEntries(calculs[0]!.cols.map(c =>
+          [c.key, maximum(resultats.map(r => ({ valeur: r.valeur, netAnnuel: r.netsAnnuels[c.key] ?? null })))]))
+      : null,
+    saisieRetenue,
+    alertes,
+    precision: "Seules les valeurs listées sont calculées : resserrer de et a pour situer un changement plus précisément.",
+    legende: { sasuPS0: "SASU IR PS 0 % (hypothèse contestée, jamais retenue comme meilleur)", sasu: "SASU IR", eurl: "EURL IR", micro: "Micro BNC", sasuIS: "SASU IS" },
+    bareme: BAREME,
+    avertissement: AVERTISSEMENT,
+  };
+}
+
+export function outilHypotheses() {
+  return { bareme: BAREME, hypotheses: HYPOTHESES, plafonds: { microBNC: PLAFOND_MICRO, cesuAnnuel: PLAFOND_CESU }, avertissement: AVERTISSEMENT };
+}

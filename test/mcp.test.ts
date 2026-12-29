@@ -1,0 +1,114 @@
+// Le serveur est lancé comme le ferait Claude, puis interrogé par un vrai client MCP.
+import { fileURLToPath } from "node:url";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { simuler } from "../src/lib/simulation";
+
+const chemin = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const client = new Client({ name: "test", version: "1.0.0" });
+
+beforeAll(async () => {
+  await client.connect(new StdioClientTransport({ command: chemin("../node_modules/.bin/tsx"), args: [chemin("../mcp/stdio.ts")] }));
+}, 30_000);
+afterAll(() => client.close());
+
+const appeler = async (name: string, args: Record<string, unknown>) => {
+  const r = await client.callTool({ name, arguments: args });
+  const texte = (r.content as { text: string }[])[0]!.text;
+  return { erreur: !!r.isError, texte, json: () => JSON.parse(texte) };
+};
+
+describe("serveur MCP", () => {
+  it("expose les trois outils", async () => {
+    const { tools } = await client.listTools();
+    expect(tools.map(t => t.name).sort()).toEqual(["balayer", "hypotheses", "simuler"]);
+  });
+
+  it("renvoie les mêmes nets que la bibliothèque, avec les montants mensuels convertis", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, chargesMensuelles: 600, loyerMensuel: 700, cesuMensuel: 100, depassementPonctuel: true })).json();
+    const attendu = simuler({ ca: 106000, charges: 7200, loyer: 700, cesu: 100, salaireBrut: 0, autresRev: 0, parts: 1, situation: "seul", tauxPS: 0.186, convention: "loyer" });
+    const net = (id: string) => r.statuts.find((s: { id: string }) => s.id === id).netAnnuel;
+    expect(net("sasu")).toBe(Math.round(attendu.sasu.disponible));
+    expect(net("eurl")).toBe(Math.round(attendu.eurl.disponible));
+    expect(net("sasuIS")).toBe(Math.round(attendu.sasuIS_best.disponible));
+    expect(net("micro")).toBe(Math.round(attendu.micro.disponible - 7200));
+  });
+
+  it("ne classe ni l'hypothèse à 0 % ni la micro au-delà du plafond", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000 })).json();
+    const par = Object.fromEntries(r.statuts.map((s: { id: string }) => [s.id, s]));
+    expect(par.sasuPS0).toMatchObject({ rang: null, hypothese: true });
+    expect(par.micro).toMatchObject({ rang: null, exclu: "plafond" });
+    expect(r.meilleur.nom).toBe(r.statuts.find((s: { rang: number }) => s.rang === 1).nom);
+  });
+
+  it("déduit les parts du foyer", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 60000, situation: "couple", enfants: 2 })).json();
+    expect(r.saisieRetenue.parts).toBe(3);
+  });
+
+  it("balaie un paramètre et signale les changements de meilleur statut", async () => {
+    const r = (await appeler("balayer", { parametre: "chiffreAffairesAnnuel", de: 20000, a: 200000, points: 19 })).json();
+    expect(r.points).toHaveLength(19);
+    expect(r.points.at(-1).netsAnnuels.micro).toBeNull();
+    expect(r.changementsDeMeilleur.length).toBeGreaterThan(0);
+    expect(r.optimum).toBeNull();
+    expect(r.optimumParStatut).toBeNull();
+  });
+
+  it("donne l'optimum d'un salaire, global et pour chaque statut", async () => {
+    const r = (await appeler("balayer", { chiffreAffairesAnnuel: 106000, parametre: "salaireBrutMensuel", de: 0, a: 8000, points: 9 })).json();
+    expect(r.optimum).toMatchObject({ valeur: 0, id: "sasuIS" });
+    expect(r.optimumParStatut.sasuIS.valeur).toBe(0);
+    expect(r.optimumParStatut.micro).toBeNull();
+  });
+
+  it("rappelle dans un balayage les valeurs retenues et les alertes", async () => {
+    const r = (await appeler("balayer", { chiffreAffairesAnnuel: 106000, parametre: "cesuMensuel", de: 0, a: 1000, points: 3 })).json();
+    expect(r.saisieRetenue).toMatchObject({ parts: 1, conventions: ["aucune"], salaireBrutMensuel: 0 });
+    expect(r.saisieRetenue).not.toHaveProperty("cesuMensuel");
+    expect(r.alertes.find((x: { message: string }) => x.message.startsWith("CESU")).valeurs).toEqual([500, 1000]);
+  });
+
+  it("ne donne pas de net pour un scénario exclu", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 50000, salaireBrutMensuel: 10000 })).json();
+    expect(r.statuts.find((s: { id: string }) => s.id === "sasuIS"))
+      .toMatchObject({ exclu: "tresorerie", netAnnuel: null, netMensuel: null });
+  });
+
+  it.each([
+    ["sans salaire", 0, true],
+    ["avec un salaire", 2000, false],
+  ])("gère l'alerte du taux de 9,7 %% %s", async (_, salaireBrutMensuel, attendu) => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, salaireBrutMensuel, tauxPrelevementsSociaux: 0.097 })).json();
+    expect(r.alertes.some((x: string) => x.includes("activité professionnelle"))).toBe(attendu);
+  });
+
+  it("précise que l'impôt des autres revenus n'est pas déduit", async () => {
+    const parle = (a: string) => a.includes("part due à l'activité");
+    const sans = (await appeler("simuler", { chiffreAffairesAnnuel: 90000 })).json();
+    expect(sans.alertes.some(parle)).toBe(false);
+    const avec = (await appeler("simuler", { chiffreAffairesAnnuel: 90000, autresRevenusAnnuels: 60000 })).json();
+    expect(avec.alertes.some(parle)).toBe(true);
+    const balayage = (await appeler("balayer", { chiffreAffairesAnnuel: 90000, parametre: "autresRevenusAnnuels", de: 0, a: 60000, points: 3 })).json();
+    expect(balayage.alertes.find((x: { message: string }) => parle(x.message)).valeurs).toEqual([30000, 60000]);
+  });
+
+  it("explique qu'il n'y a rien à classer sans chiffre d'affaires", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 0 })).json();
+    expect(r.alertes).toEqual(["Chiffre d'affaires nul : aucun scénario à classer."]);
+  });
+
+  it.each([
+    ["un nom de paramètre inconnu", "simuler", { chiffreAffairesAnnuel: 50000, loyer: 700 }],
+    ["un CA absent", "simuler", {}],
+    ["un montant négatif", "simuler", { chiffreAffairesAnnuel: -1 }],
+    ["loyer et frais ensemble", "simuler", { chiffreAffairesAnnuel: 50000, loyerMensuel: 1, fraisOccupationMensuels: 1 }],
+    ["plus d'enfants alternés que d'enfants", "simuler", { chiffreAffairesAnnuel: 50000, enfantsAlternes: 1 }],
+    ["un balayage sans CA", "balayer", { parametre: "salaireBrutMensuel", de: 0, a: 1000 }],
+    ["un balayage hors des bornes du paramètre", "balayer", { chiffreAffairesAnnuel: 50000, parametre: "loyerMensuel", de: 0, a: 2_000_000 }],
+  ])("refuse %s", async (_, outil, args) => {
+    expect((await appeler(outil, args)).erreur).toBe(true);
+  });
+});
