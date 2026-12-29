@@ -2,11 +2,11 @@
 // Les réglages sont partagés avec le simulateur (même localStorage).
 import { useMemo, useState } from "react";
 import { partsFoyer, PLAFOND_CESU } from "../lib/calculs";
-import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "../lib/bareme2027";
 import { fmt, pctFr } from "../lib/format";
 import { HYPOTHESES } from "../lib/hypotheses";
 import { chargerParams, ecrire, SANS_EXEMPLE } from "../lib/storage";
 import { CardHead, Field } from "./ui.jsx";
+import Entete from "./Entete.jsx";
 import ChoixFoyer from "./ChoixFoyer.jsx";
 import EquivalentCdi from "./EquivalentCdi.jsx";
 
@@ -38,21 +38,7 @@ export default function PageCdi() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand">
-            <span className="brand-mark" aria-hidden="true">€</span>
-            <div className="brand-text">
-              <h1>Quel TJM pour remplacer votre CDI ?</h1>
-              <p>Le tarif journalier freelance qui laisse le même net que votre salaire</p>
-            </div>
-          </div>
-          <div className="topbar-actions">
-            <a className="lien-mcp" href="./">← Simulateur de revenu</a>
-            <span className="badge">Barème {ANNEE_IMPOSITION} · revenus {ANNEE_REVENUS}</span>
-          </div>
-        </div>
-      </header>
+      <Entete page="cdi" sousTitre="Quel TJM pour remplacer votre CDI ? Le tarif qui laisse le même net que votre salaire" />
 
       <main className="layout">
         <aside className="side" aria-label="Vos paramètres">

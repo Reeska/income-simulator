@@ -14,6 +14,7 @@ import {
   Tooltip, Synthese, SyntheseMini, SyntheseCollee, Classement, CardHead, DetailMobile, Field, NumInput, EcartCell, MOTIFS, AlertePlafond, AlerteTresorerie, HYPOTHESE_PS0,
 } from "./components/ui.jsx";
 import { lignesDetail } from "./components/lignes.js";
+import Entete from "./components/Entete.jsx";
 import ChoixFoyer from "./components/ChoixFoyer.jsx";
 
 export default function Simulator() {
@@ -85,22 +86,7 @@ export default function Simulator() {
     <>
 
       <div className="app">
-        <header className="topbar">
-          <div className="topbar-inner">
-            <div className="brand">
-              <span className="brand-mark" aria-hidden="true">€</span>
-              <div className="brand-text">
-                <h1>Simulateur de revenu freelance</h1>
-                <p>SASU IR · EURL IR · Micro BNC · SASU IS, comparés sur votre situation</p>
-              </div>
-            </div>
-            <div className="topbar-actions">
-              <a className="lien-mcp" href="equivalent-cdi.html">Équivalent CDI → TJM</a>
-              <a className="lien-mcp" href="assistant.html">Utiliser avec une IA</a>
-              <span className="badge">Barème {ANNEE_IMPOSITION} · revenus {ANNEE_REVENUS}</span>
-            </div>
-          </div>
-        </header>
+        <Entete page="simulateur" sousTitre="SASU IR · EURL IR · Micro BNC · SASU IS, comparés sur votre situation" />
         <SyntheseMini synthese={synthese} variante="mobile" />
 
         <main className="layout">
