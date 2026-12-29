@@ -14,6 +14,8 @@ import {
   Tooltip, Synthese, SyntheseMini, SyntheseCollee, Classement, CardHead, DetailMobile, Field, NumInput, EcartCell, MOTIFS, AlertePlafond, AlerteTresorerie, HYPOTHESE_PS0,
 } from "./components/ui.jsx";
 import { lignesDetail } from "./components/lignes.js";
+import Entete from "./components/Entete.jsx";
+import ChoixFoyer from "./components/ChoixFoyer.jsx";
 
 export default function Simulator() {
   const [init] = useState(chargerParams);
@@ -50,14 +52,7 @@ export default function Simulator() {
     setAlternes(alt); ecrire("alternes", alt);
     setParts(p); ecrire("parts", p);
   };
-  const choisirSituation = v => majFoyer(v, enfants, alternes);
-  const choisirEnfants = n => majFoyer(situation, n, alternes);
-  const choisirAlternes = n => majFoyer(situation, enfants, n);
-  // Détail des parts : base, enfants, case T (réduite de moitié si tous les enfants sont en résidence alternée)
   const alterneSeule = enfants > 0 && alternes === enfants;
-  const partBase  = situation === "couple" ? 2 : 1;
-  const partCaseT = situation === "isole" && enfants > 0 ? (alterneSeule ? 0.25 : 0.5) : 0;
-  const partsAuto = partsFoyer(situation, enfants, alternes);
   const fr = n => String(n).replace(".", ",");
 
   const updateTjm = v => { setTjm(v); ecrire("tjm", v); if (v > 0 && jours > 0) { const newCa = v * jours; setCa(newCa); ecrire("ca", newCa); } };
@@ -91,21 +86,7 @@ export default function Simulator() {
     <>
 
       <div className="app">
-        <header className="topbar">
-          <div className="topbar-inner">
-            <div className="brand">
-              <span className="brand-mark" aria-hidden="true">€</span>
-              <div className="brand-text">
-                <h1>Simulateur de revenu freelance</h1>
-                <p>SASU IR · EURL IR · Micro BNC · SASU IS, comparés sur votre situation</p>
-              </div>
-            </div>
-            <div className="topbar-actions">
-              <a className="lien-mcp" href="assistant.html">Utiliser avec une IA</a>
-              <span className="badge">Barème {ANNEE_IMPOSITION} · revenus {ANNEE_REVENUS}</span>
-            </div>
-          </div>
-        </header>
+        <Entete page="simulateur" sousTitre="SASU IR · EURL IR · Micro BNC · SASU IS, comparés sur votre situation" />
         <SyntheseMini synthese={synthese} variante="mobile" />
 
         <main className="layout">
@@ -174,54 +155,8 @@ export default function Simulator() {
                   onChange={update(setEtrangers, "etrangers")}
                 />
               </details>
-              <div className="parts-field" style={{ marginTop: "0.75rem" }}>
-                <span className="field-label" id="lbl-situation">Situation du foyer <span className="hint">détermine le plafonnement du quotient familial et la décote</span></span>
-                <div className="parts-btns" role="group" aria-labelledby="lbl-situation">
-                  {[["seul", "Seul(e)"], ["couple", "En couple"], ["isole", "Parent isolé"]].map(([v, l]) => (
-                    <button key={v} className={`parts-btn${situation === v ? " active" : ""}`} aria-pressed={situation === v}
-                      onClick={() => choisirSituation(v)}>{l}</button>
-                  ))}
-                </div>
-              </div>
-              <div className="parts-field" style={{ marginTop: "0.75rem" }}>
-                <span className="field-label" id="lbl-enfants">Enfants à charge <span className="hint">0,5 part pour chacun des 2 premiers, 1 part ensuite · moitié en résidence alternée</span></span>
-                <div className="parts-btns" role="group" aria-labelledby="lbl-enfants">
-                  {[0, 1, 2, 3, 4, 5].map(n => (
-                    <button key={n} className={`parts-btn${enfants === n ? " active" : ""}`} aria-pressed={enfants === n}
-                      onClick={() => choisirEnfants(n)}>{n}</button>
-                  ))}
-                </div>
-                {enfants > 0 && (
-                  <div style={{ marginTop: "0.6rem" }}>
-                    <span className="field-label" id="lbl-alternes">dont en résidence alternée <span className="hint">garde alternée : parts partagées avec l'autre parent</span></span>
-                    <div className="parts-btns" role="group" aria-labelledby="lbl-alternes">
-                      {Array.from({ length: enfants + 1 }, (_, n) => (
-                        <button key={n} className={`parts-btn${alternes === n ? " active" : ""}`} aria-pressed={alternes === n}
-                          onClick={() => choisirAlternes(n)}>{n}</button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <p className="enfants-total" aria-live="polite">= <strong>{fr(parts)} part{parts > 1 ? "s" : ""} fiscale{parts > 1 ? "s" : ""}</strong>
-                  {" "}({situation === "couple" ? "couple : 2" : "1"}
-                  {enfants > 0 ? ` + ${fr(partsAuto - partBase - partCaseT)} pour les enfants` : ""}
-                  {partCaseT > 0 ? ` + ${fr(partCaseT)} case T` : ""})
-                  {parts !== partsAuto && " · ajusté à la main"}
-                </p>
-                <details className="parts-manuel">
-                  <summary>Ajuster les parts à la main</summary>
-                  <div className="parts-btns" role="group" aria-label="Nombre de parts fiscales">
-                    {[1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3, 3.5, 4, 5, 6].map(p => (
-                      <button
-                        key={p}
-                        className={`parts-btn${parts === p ? " active" : ""}`}
-                        aria-pressed={parts === p}
-                        onClick={() => { setParts(p); ecrire("parts", p); }}
-                      >{p}</button>
-                    ))}
-                  </div>
-                </details>
-              </div>
+              <ChoixFoyer situation={situation} enfants={enfants} alternes={alternes} parts={parts}
+                onFoyer={majFoyer} onParts={p => { setParts(p); ecrire("parts", p); }} />
                 </div>
               </section>
 

@@ -9,6 +9,7 @@ Simulation indicative (barème IR 2027 sur revenus 2026, loi de finances adopté
 - **Activité** : TJM × jours ou CA annuel ; pour la micro au-delà du plafond, une case « dépassement ponctuel » la garde au classement (le régime n'est perdu qu'après deux années consécutives au-dessus).
 - **Foyer** : seul, en couple ou parent isolé, enfants en résidence exclusive ou alternée (parts, case T et plafonnement du quotient familial ajustés), parts modifiables à la main, autres revenus imposables, et en cas particulier des revenus étrangers comptés au taux effectif.
 - **Société** (saisies au mois) : charges d'exploitation récurrentes, salaire brut du président, convention de mise à disposition du bureau à domicile (aucune, gratuite avec frais réels remboursés, ou avec loyer), CESU préfinancés.
+- **Équivalent salaire** (page `equivalent-cdi.html`) : à partir d'un salaire brut annuel (et d'avantages nets facultatifs), le TJM qui donne le même net dans chaque statut, pour un nombre de jours facturés et avec une prime de risque facultative.
 - **Prélèvements sociaux en SASU IR** (case 5HY) : 9,7 % ou 18,6 %, avec un scénario de référence à 0 %, contesté par l'administration (réponse ministérielle du 02/06/2026).
 
 ## Développement
@@ -34,10 +35,11 @@ Les paramètres fiscaux de l'année (barème, plafonds, taux) sont centralisés 
 
 ## Serveur MCP
 
-Le simulateur peut être interrogé par un assistant compatible MCP. Le serveur local (stdio) réutilise `src/lib` et propose trois outils :
+Le simulateur peut être interrogé par un assistant compatible MCP. Le serveur local (stdio) réutilise `src/lib` et propose quatre outils :
 
 - `simuler` : le net de chaque statut pour une situation ;
 - `balayer` : faire varier un paramètre (salaire, CA, loyer…) et repérer quand le meilleur statut change ;
+- `tjm_equivalent` : le TJM freelance qui donne le même net qu'un salaire brut (CDI, CDD…) ;
 - `hypotheses` : année du barème, plafonds et limites du modèle.
 
 Brancher Claude Code, après `npm install` (remplacer `<dépôt>` par le chemin absolu) :

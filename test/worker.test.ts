@@ -11,7 +11,7 @@ describe("Worker", () => {
     const client = new Client({ name: "test", version: "1.0.0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(URL_MCP), { fetch: viaWorker }));
     const { tools } = await client.listTools();
-    expect(tools.map(t => t.name).sort()).toEqual(["balayer", "hypotheses", "simuler"]);
+    expect(tools.map(t => t.name).sort()).toEqual(["balayer", "hypotheses", "simuler", "tjm_equivalent"]);
     const r = await client.callTool({ name: "simuler", arguments: { chiffreAffairesAnnuel: 60000 } });
     expect(JSON.parse((r.content as { text: string }[])[0]!.text).meilleur.netAnnuel).toBeGreaterThan(0);
     await client.close();

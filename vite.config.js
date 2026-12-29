@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), ...(pages || mode === "test" ? [] : [cloudflare()])],
     base: pages ? "/income-simulator/" : "/",
-    // Deux pages : le simulateur et le mode d'emploi du serveur MCP (« mcp » est pris par le serveur)
-    environments: { client: { build: { rollupOptions: { input: ["index.html", "assistant.html"] } } } },
+    // Trois pages : le simulateur, l'équivalent CDI et le mode d'emploi du serveur MCP (« mcp » est pris par le serveur)
+    environments: { client: { build: { rollupOptions: { input: ["index.html", "assistant.html", "equivalent-cdi.html"] } } } },
   };
 });
