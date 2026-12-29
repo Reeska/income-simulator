@@ -5,13 +5,13 @@ import { partsFoyer, PLAFOND_CESU } from "../lib/calculs";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "../lib/bareme2027";
 import { fmt, pctFr } from "../lib/format";
 import { HYPOTHESES } from "../lib/hypotheses";
-import { chargerParams, ecrire } from "../lib/storage";
+import { chargerParams, ecrire, SANS_EXEMPLE } from "../lib/storage";
 import { CardHead, Field } from "./ui.jsx";
 import ChoixFoyer from "./ChoixFoyer.jsx";
 import EquivalentCdi from "./EquivalentCdi.jsx";
 
 export default function PageCdi() {
-  const [p, setP] = useState(chargerParams);
+  const [p, setP] = useState(() => chargerParams(undefined, SANS_EXEMPLE));
   // champ de la saisie et clé de stockage
   const maj = (champ, cle = champ) => v => { setP(x => ({ ...x, [champ]: v })); ecrire(cle, v); };
   const majFoyer = (situation, enfants, demandes) => {
@@ -27,13 +27,12 @@ export default function PageCdi() {
     alterneSeule: p.enfants > 0 && p.alternes === p.enfants, tauxPS: p.tauxPS, convention: p.convention,
   }), [p]);
 
-  const bureau = p.convention === "loyer" ? `loyer de bureau ${fmt(p.loyer)} / mois`
-    : p.convention === "gratuite" ? `frais de bureau remboursés ${fmt(p.frais)} / mois` : "pas de convention de bureau";
+  // Réglages société saisis dans le simulateur, rappelés seulement quand ils pèsent sur le résultat
   const repris = [
-    bureau,
-    `CESU ${fmt(Math.min(p.cesu, PLAFOND_CESU / 12))} / mois`,
-    `salaire du président ${fmt(p.salaireMois)} brut / mois`,
-    `prélèvements sociaux SASU IR ${pctFr(p.tauxPS)}`,
+    ...(p.convention === "loyer" && p.loyer > 0 ? [`loyer de bureau ${fmt(p.loyer)} / mois`] : []),
+    ...(p.convention === "gratuite" && p.frais > 0 ? [`frais de bureau remboursés ${fmt(p.frais)} / mois`] : []),
+    ...(p.cesu > 0 ? [`CESU ${fmt(Math.min(p.cesu, PLAFOND_CESU / 12))} / mois`] : []),
+    ...(p.salaireMois > 0 ? [`salaire du président ${fmt(p.salaireMois)} brut / mois`] : []),
     ...(p.revEtrangers > 0 ? [`revenus étrangers ${fmt(p.revEtrangers)} / an`] : []),
   ];
 
@@ -60,7 +59,7 @@ export default function PageCdi() {
           <section className="card" aria-labelledby="h-salaire">
             <CardHead icone="activite" numero={1} titre="Votre CDI" id="h-salaire">Ce que vous gagnez aujourd'hui</CardHead>
             <div className="card-body">
-              <Field label="Salaire brut annuel" hint="Primes et 13e mois compris" value={p.cdiBrut} suffix="€ / an" onChange={maj("cdiBrut")} />
+              <Field label="Salaire brut annuel" hint="Primes et 13e mois compris" value={p.cdiBrut} suffix="€ / an" placeholder="ex. 45000" onChange={maj("cdiBrut")} />
               <Field label="Avantages" hint="Montant net par an : tickets restaurant, mutuelle, intéressement…" value={p.cdiAvantages} suffix="€ / an" onChange={maj("cdiAvantages")} />
             </div>
           </section>
@@ -76,12 +75,13 @@ export default function PageCdi() {
           <section className="card" aria-labelledby="h-freelance">
             <CardHead icone="societe" numero={3} titre="En freelance" id="h-freelance">Votre future activité</CardHead>
             <div className="card-body">
-              <Field label="Jours facturés par an" hint="Hors congés, fériés, maladie et intercontrats" value={p.jours} prefix="#" suffix="j / an" onChange={maj("jours")} />
+              <Field label="Jours facturés par an" hint="Hors congés, fériés, maladie et intercontrats" value={p.jours} prefix="#" suffix="j / an" placeholder="ex. 200" onChange={maj("jours")} />
               <Field label="Charges d'exploitation" hint="Comptable, assurance, mutuelle, logiciels, matériel…" value={p.chargesMois} suffix="€ / mois" onChange={maj("chargesMois")} />
               <Field label="Prime de risque" hint="Majoration facultative du TJM : chômage, prévoyance, intercontrats (souvent 10 à 20 %)" value={p.cdiPrime} prefix="+" suffix="%" onChange={maj("cdiPrime")} />
               <Field label="TJM envisagé" hint="Facultatif : celui du marché, pour comparer" value={p.tjm} suffix="€ / jour" onChange={maj("tjm")} />
               <p className="loyer-note">
-                Aussi pris en compte : {repris.join(", ")}. <a href="./">Modifier dans le simulateur</a>.
+                {repris.length > 0 ? `Aussi pris en compte : ${repris.join(", ")}.` : "Ni bureau à domicile, ni CESU, ni salaire du président ne sont comptés."}
+                {" "}Prélèvements sociaux en SASU IR : {pctFr(p.tauxPS)}. <a href="./">Régler dans le simulateur</a>.
               </p>
             </div>
           </section>

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { cotisationsSalarie, netCdi, netCdiPour, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
 import { calcIR, abattementFrais } from "../src/lib/calculs";
+import { chargerParams, SANS_EXEMPLE } from "../src/lib/storage";
 import { PLAFOND_MICRO } from "../src/lib/bareme2027";
 import { simuler, netComparable, motifExclusion } from "../src/lib/simulation";
 
@@ -104,5 +105,18 @@ describe("tjmEquivalents", () => {
     const { meilleur } = tjmEquivalents(SAISIE, 40000, { jours: 0 });
     expect(meilleur.tjm).toBeNull();
     expect(meilleur.ca).toBeGreaterThan(0);
+  });
+});
+
+describe("page Équivalent CDI", () => {
+  const vide = { getItem: () => null, setItem: () => {} };
+  it("ne préremplit aucun montant, contrairement au simulateur", () => {
+    expect(chargerParams(vide, SANS_EXEMPLE)).toMatchObject({ tjm: 0, jours: 0, chargesMois: 0, loyer: 0, cesu: 0, frais: 0, salaireMois: 0, cdiBrut: 0 });
+    expect(chargerParams(vide)).toMatchObject({ tjm: 530, jours: 200, chargesMois: 600, loyer: 700, cesu: 100 });
+  });
+
+  it("reprend les montants saisis", () => {
+    const saisi = { getItem: k => (k === "income-simulator:loyer" ? "450" : null), setItem: () => {} };
+    expect(chargerParams(saisi, SANS_EXEMPLE).loyer).toBe(450);
   });
 });
