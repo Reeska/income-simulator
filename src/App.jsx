@@ -154,7 +154,7 @@ export default function Simulator() {
                 <div id="corps-foyer" className={corps("foyer")}>
               <Field
                 label={situation === "couple" ? "Autres revenus du foyer (conjoint inclus)" : "Autres revenus imposables"}
-                hint={`Salaires, revenus fonciers hors loyer bureau… · y compris ceux d'un enfant rattaché`}
+                hint={`Salaires, revenus fonciers hors loyer bureau… · y compris ceux d'un enfant rattaché · après abattement : pour un salaire, net imposable moins 10 %`}
                 value={autresRev}
                 suffix="€ / an"
                 onChange={update(setAutres, "autres")}

@@ -20,7 +20,7 @@ const champs = {
   loyerMensuel: montant(1e6, "Loyer du bureau à domicile versé par la société, en euros PAR MOIS. Incompatible avec fraisOccupationMensuels"),
   fraisOccupationMensuels: montant(1e6, "Frais réels d'occupation remboursés par la société (mise à disposition gratuite), en euros PAR MOIS"),
   cesuMensuel: montant(1e6, `CESU préfinancés en euros PAR MOIS (exonérés jusqu'à ${PLAFOND_CESU} € par an)`),
-  autresRevenusAnnuels: montant(1e8, "Autres revenus imposables du foyer, en euros PAR AN"),
+  autresRevenusAnnuels: montant(1e8, "Autres revenus imposables du foyer, en euros PAR AN et APRÈS abattement, comme le « revenu net imposable » de l'avis d'impôt. Pour un salaire connu par la fiche de paie, retirer d'abord l'abattement de 10 % : 30 000 € de salaire net imposable donnent 27 000"),
   situation: z.enum(SITUATIONS).default("seul").describe("seul, couple ou isole (parent isolé)"),
   enfants: z.number().int().min(0).max(10).default(0).describe("Enfants à charge"),
   enfantsAlternes: z.number().int().min(0).max(10).default(0).describe("Parmi les enfants, ceux en résidence alternée"),
