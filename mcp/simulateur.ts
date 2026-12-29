@@ -87,7 +87,7 @@ function calculer(s: Situation) {
     alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)} : le préciser avec ce résultat.`);
   }
   if (s.autresRevenusAnnuels > 0) {
-    alertes.push("L'impôt sur le revenu affiché est seulement la part due à l'activité : l'impôt sur les autres revenus n'est pas déduit. Ne pas additionner un net et les autres revenus en présentant le total comme un revenu du foyer après impôt.");
+    alertes.push("impotSurLeRevenu, netAnnuel et netMensuel ne retiennent que la part due à l'activité : l'impôt sur les autres revenus n'est pas déduit (impôt total du foyer : impotTotalDuFoyer). Ne pas additionner un net et les autres revenus en présentant le total comme un revenu du foyer après impôt.");
   }
   if (s.revenusEtrangersAnnuels > 0) {
     alertes.push("Revenus étrangers au taux effectif : ils ne sont ni imposés en France ni comptés dans les nets affichés. Cela suppose un crédit d'impôt égal à l'impôt français, à confirmer selon la convention fiscale et la nature du revenu. Prélèvements sociaux sur ces revenus non modélisés.");
@@ -119,6 +119,7 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
       revenuImposable: euros(c.r.revenuFiscal),
       trancheMarginale: c.r.tmi,
       impotSurLeRevenu: euros(c.r.ir),
+      impotTotalDuFoyer: euros(c.r.irFoyer),
       cotisationsSociales: euros(c.cotisations.total),
       prelevementsSociaux: euros(c.psBnc + (c.r.psFoncier ?? 0)),
       impotSurLesSocietes: c.is ? euros(c.is.total) : 0,
