@@ -1,7 +1,7 @@
 // Page « Équivalent CDI » : le parcours inverse du simulateur, d'un salaire vers un TJM.
 // Les réglages sont partagés avec le simulateur (même localStorage).
 import { useMemo, useState } from "react";
-import { partsFoyer, PLAFOND_CESU } from "../lib/calculs";
+import { partsFoyer, PLAFOND_CESU, TAUX_PS_PATRI, TAUX_PS_PRO } from "../lib/calculs";
 import { fmt, pctFr } from "../lib/format";
 import { HYPOTHESES } from "../lib/hypotheses";
 import { chargerParams, ecrire, SANS_EXEMPLE } from "../lib/storage";
@@ -27,14 +27,9 @@ export default function PageCdi() {
     alterneSeule: p.enfants > 0 && p.alternes === p.enfants, tauxPS: p.tauxPS, convention: p.convention,
   }), [p]);
 
-  // Réglages société saisis dans le simulateur, rappelés seulement quand ils pèsent sur le résultat
-  const repris = [
-    ...(p.convention === "loyer" && p.loyer > 0 ? [`loyer de bureau ${fmt(p.loyer)} / mois`] : []),
-    ...(p.convention === "gratuite" && p.frais > 0 ? [`frais de bureau remboursés ${fmt(p.frais)} / mois`] : []),
-    ...(p.cesu > 0 ? [`CESU ${fmt(Math.min(p.cesu, PLAFOND_CESU / 12))} / mois`] : []),
-    ...(p.salaireMois > 0 ? [`salaire du président ${fmt(p.salaireMois)} brut / mois`] : []),
-    ...(p.revEtrangers > 0 ? [`revenus étrangers ${fmt(p.revEtrangers)} / an`] : []),
-  ];
+  // Ouverte d'emblée si une option pèse déjà sur le résultat (saisie dans le simulateur) : rien n'est compté à l'insu du visiteur
+  const [avanceOuvert] = useState(() => (p.convention === "loyer" && p.loyer > 0) || (p.convention === "gratuite" && p.frais > 0)
+    || p.cesu > 0 || p.salaireMois > 0 || p.revEtrangers > 0);
 
   return (
     <div className="app">
@@ -65,10 +60,33 @@ export default function PageCdi() {
               <Field label="Charges d'exploitation" hint="Comptable, assurance, mutuelle, logiciels, matériel…" value={p.chargesMois} suffix="€ / mois" placeholder="ex. 300" onChange={maj("chargesMois")} />
               <Field label="Prime de risque" hint="Majoration facultative du TJM : chômage, prévoyance, intercontrats (souvent 10 à 20 %)" value={p.cdiPrime} prefix="+" suffix="%" placeholder="ex. 15" onChange={maj("cdiPrime")} />
               <Field label="TJM envisagé" hint="Facultatif : celui du marché, pour comparer" value={p.tjm} suffix="€ / jour" placeholder="ex. 500" onChange={maj("tjm")} />
-              <p className="loyer-note">
-                {repris.length > 0 ? `Aussi pris en compte : ${repris.join(", ")}.` : "Ni bureau à domicile, ni CESU, ni salaire du président ne sont comptés."}
-                {" "}Prélèvements sociaux en SASU IR : {pctFr(p.tauxPS)}. <a href="./">Régler dans le simulateur</a>.
-              </p>
+              <details className="parts-manuel cdi-avance" open={avanceOuvert || undefined}>
+                <summary>Options avancées</summary>
+                <p className="loyer-note">Rien n'est compté tant que ces champs sont vides. Utiles si vous connaissez déjà la société de freelance.</p>
+                <div className="parts-field">
+                  <span className="field-label" id="lbl-bureau">Bureau à domicile</span>
+                  <div className="parts-btns" role="group" aria-labelledby="lbl-bureau">
+                    {[["loyer", "Loyer versé par la société"], ["gratuite", "Frais remboursés"], ["aucune", "Aucun"]].map(([v, titre]) => (
+                      <button key={v} type="button" className={`parts-btn${p.convention === v ? " active" : ""}`} aria-pressed={p.convention === v}
+                        onClick={() => maj("convention")(v)}>{titre}</button>
+                    ))}
+                  </div>
+                </div>
+                {p.convention === "loyer" && <Field label="Loyer du bureau" value={p.loyer} suffix="€ / mois" placeholder="ex. 300" onChange={maj("loyer")} />}
+                {p.convention === "gratuite" && <Field label="Frais d'occupation remboursés" value={p.frais} suffix="€ / mois" placeholder="ex. 80" onChange={maj("frais")} />}
+                <Field label="CESU préfinancés" hint={`Plafond d'exonération ${fmt(PLAFOND_CESU)} par an`} value={p.cesu} suffix="€ / mois" placeholder="ex. 100" onChange={maj("cesu")} />
+                <Field label="Salaire brut du président" hint="SASU uniquement" value={p.salaireMois} suffix="€ / mois" placeholder="ex. 2000" onChange={maj("salaireMois", "salMois")} />
+                <Field label="Revenus étrangers au taux effectif" hint="Cas particulier : revenus ouvrant droit à un crédit d'impôt égal à l'impôt français" value={p.revEtrangers} suffix="€ / an" onChange={maj("revEtrangers", "etrangers")} />
+                <div className="parts-field">
+                  <span className="field-label" id="lbl-ps">Prélèvements sociaux en SASU IR</span>
+                  <div className="parts-btns" role="group" aria-labelledby="lbl-ps">
+                    {[[TAUX_PS_PATRI, "Patrimoine"], [TAUX_PS_PRO, "Activité pro"]].map(([taux, titre]) => (
+                      <button key={taux} type="button" className={`parts-btn${p.tauxPS === taux ? " active" : ""}`} aria-pressed={p.tauxPS === taux}
+                        onClick={() => maj("tauxPS")(taux)}>{pctFr(taux)} <small>{titre}</small></button>
+                    ))}
+                  </div>
+                </div>
+              </details>
             </div>
           </section>
         </aside>

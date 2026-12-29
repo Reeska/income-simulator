@@ -239,6 +239,11 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
 .cdi-tjm { font-family: var(--font-display); font-size: 1.15rem; font-weight: 600; white-space: nowrap; }
 .cdi-motif { color: var(--muted); font-size: 0.82rem; }
 
+.cdi-avance { margin-top: 1rem; }
+.cdi-avance summary { cursor: pointer; }
+.cdi-avance > :not(summary) { margin-top: 0.9rem; }
+.cdi-avance .field { margin-bottom: 0; }
+
 /* Notes et alertes */
 .info-note { padding: 0.7rem 0.9rem; background: var(--accent-soft); border: 1px solid #2453d430; border-radius: 10px; font-size: 0.8rem; color: var(--ink-2); line-height: 1.5; }
 .warn-block {
