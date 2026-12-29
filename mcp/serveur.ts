@@ -9,19 +9,19 @@ const LECTURE_SEULE = { readOnlyHint: true, openWorldHint: false };
 export function creerServeur(): McpServer {
   const serveur = new McpServer(
     { name: "income-simulator", version: "1.0.0" },
-    { instructions: "Simulateur de revenu net d'un freelance en France (SASU IR, EURL IR, micro BNC, SASU IS). Ne calcule rien toi-même : reprends les montants renvoyés, avec leur année de barème, les exclusions et les hypothèses contestées." },
+    { instructions: "Simulateur de revenu net d'un freelance en France (SASU IR, EURL IR, micro BNC, SASU IS). Ne calcule rien toi-même : reprends les montants renvoyés, avec leur année de barème, les exclusions, les alertes et les hypothèses contestées." },
   );
 
   serveur.registerTool("simuler", {
     title: "Simuler une situation",
-    description: "Net disponible de chaque statut pour une situation donnée, avec le détail des prélèvements, le meilleur choix et les scénarios exclus. Attention aux unités : certains montants sont annuels, d'autres mensuels. Un montant non fourni vaut 0.",
+    description: "Net disponible de chaque statut pour une situation donnée, avec le détail des prélèvements, le meilleur choix et les scénarios exclus (sans net). Attention aux unités : certains montants sont annuels, d'autres mensuels. Un montant non fourni vaut 0.",
     inputSchema: schemaSimuler,
     annotations: LECTURE_SEULE,
   }, async saisie => reponse(outilSimuler(saisie)));
 
   serveur.registerTool("balayer", {
     title: "Faire varier un paramètre",
-    description: "Calcule le net de chaque statut pour plusieurs valeurs d'un paramètre : pour chercher un salaire optimal, ou la valeur à partir de laquelle le meilleur statut change.",
+    description: "Calcule le net de chaque statut pour plusieurs valeurs d'un paramètre : pour chercher un salaire optimal (optimum global et par statut), ou la valeur à partir de laquelle le meilleur statut change.",
     inputSchema: schemaBalayer,
     annotations: LECTURE_SEULE,
   }, async saisie => reponse(outilBalayer(saisie)));

@@ -26,7 +26,7 @@ describe("serveur MCP", () => {
   });
 
   it("renvoie les mêmes nets que la bibliothèque, avec les montants mensuels convertis", async () => {
-    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, chargesMensuelles: 600, loyerMensuel: 700, cesuMensuel: 100 })).json();
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, chargesMensuelles: 600, loyerMensuel: 700, cesuMensuel: 100, depassementPonctuel: true })).json();
     const attendu = simuler({ ca: 106000, charges: 7200, loyer: 700, cesu: 100, salaireBrut: 0, autresRev: 0, parts: 1, situation: "seul", tauxPS: 0.186, convention: "loyer" });
     const net = (id: string) => r.statuts.find((s: { id: string }) => s.id === id).netAnnuel;
     expect(net("sasu")).toBe(Math.round(attendu.sasu.disponible));
@@ -53,7 +53,41 @@ describe("serveur MCP", () => {
     expect(r.points).toHaveLength(19);
     expect(r.points.at(-1).netsAnnuels.micro).toBeNull();
     expect(r.changementsDeMeilleur.length).toBeGreaterThan(0);
-    expect(r.optimum.valeur).toBe(200000);
+    expect(r.optimum).toBeNull();
+    expect(r.optimumParStatut).toBeNull();
+  });
+
+  it("donne l'optimum d'un salaire, global et pour chaque statut", async () => {
+    const r = (await appeler("balayer", { chiffreAffairesAnnuel: 106000, parametre: "salaireBrutMensuel", de: 0, a: 8000, points: 9 })).json();
+    expect(r.optimum).toMatchObject({ valeur: 0, id: "sasuIS" });
+    expect(r.optimumParStatut.sasuIS.valeur).toBe(0);
+    expect(r.optimumParStatut.micro).toBeNull();
+  });
+
+  it("rappelle dans un balayage les valeurs retenues et les alertes", async () => {
+    const r = (await appeler("balayer", { chiffreAffairesAnnuel: 106000, parametre: "cesuMensuel", de: 0, a: 1000, points: 3 })).json();
+    expect(r.saisieRetenue).toMatchObject({ parts: 1, conventions: ["aucune"], salaireBrutMensuel: 0 });
+    expect(r.saisieRetenue).not.toHaveProperty("cesuMensuel");
+    expect(r.alertes.find((x: { message: string }) => x.message.startsWith("CESU")).valeurs).toEqual([500, 1000]);
+  });
+
+  it("ne donne pas de net pour un scénario exclu", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 50000, salaireBrutMensuel: 10000 })).json();
+    expect(r.statuts.find((s: { id: string }) => s.id === "sasuIS"))
+      .toMatchObject({ exclu: "tresorerie", netAnnuel: null, netMensuel: null });
+  });
+
+  it.each([
+    ["sans salaire", 0, true],
+    ["avec un salaire", 2000, false],
+  ])("gère l'alerte du taux de 9,7 %% %s", async (_, salaireBrutMensuel, attendu) => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, salaireBrutMensuel, tauxPrelevementsSociaux: 0.097 })).json();
+    expect(r.alertes.some((x: string) => x.includes("activité professionnelle"))).toBe(attendu);
+  });
+
+  it("explique qu'il n'y a rien à classer sans chiffre d'affaires", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 0 })).json();
+    expect(r.alertes).toEqual(["Chiffre d'affaires nul : aucun scénario à classer."]);
   });
 
   it.each([
@@ -63,6 +97,7 @@ describe("serveur MCP", () => {
     ["loyer et frais ensemble", "simuler", { chiffreAffairesAnnuel: 50000, loyerMensuel: 1, fraisOccupationMensuels: 1 }],
     ["plus d'enfants alternés que d'enfants", "simuler", { chiffreAffairesAnnuel: 50000, enfantsAlternes: 1 }],
     ["un balayage sans CA", "balayer", { parametre: "salaireBrutMensuel", de: 0, a: 1000 }],
+    ["un balayage hors des bornes du paramètre", "balayer", { chiffreAffairesAnnuel: 50000, parametre: "loyerMensuel", de: 0, a: 2_000_000 }],
   ])("refuse %s", async (_, outil, args) => {
     expect((await appeler(outil, args)).erreur).toBe(true);
   });

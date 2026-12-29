@@ -9,6 +9,7 @@ import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";
 import type { Convention } from "../src/lib/simulation";
 import { SITUATIONS } from "../src/lib/storage";
 import { HYPOTHESES } from "../src/lib/hypotheses";
+import { pctFr } from "../src/lib/format";
 
 const montant = (max: number, description: string) => z.number().min(0).max(max).default(0).describe(description);
 
@@ -33,6 +34,12 @@ export const PARAMETRES_BALAYABLES = [
   "chiffreAffairesAnnuel", "chargesMensuelles", "salaireBrutMensuel", "loyerMensuel",
   "fraisOccupationMensuels", "cesuMensuel", "autresRevenusAnnuels",
 ] as const;
+
+// Paramètres que le dirigeant choisit. Pour les autres (CA, charges, autres revenus), le net varie
+// toujours dans le même sens : un « optimum » ne serait que l'une des bornes du balayage.
+const PARAMETRES_DE_DECISION: readonly string[] = [
+  "salaireBrutMensuel", "loyerMensuel", "fraisOccupationMensuels", "cesuMensuel",
+];
 
 export const schemaSimuler = z.strictObject(champs);
 export const schemaBalayer = z.strictObject({
@@ -68,7 +75,24 @@ function calculer(s: Situation) {
   });
   const cols = construireColonnes(sim, { charges, salaireBrut, tauxPS: s.tauxPrelevementsSociaux });
   const synthese = synthetiser(cols);
-  return { sim, cols, synthese, meilleur: principalDe(synthese), parts, convention };
+  const meilleur = principalDe(synthese);
+
+  const alertes: string[] = [];
+  if (sim.depasseCesu) alertes.push(`CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`);
+  if (synthese.gagnant?.hypothese) {
+    alertes.push(`${nomColonne(synthese.gagnant)} affiche le net le plus élevé, mais repose sur une hypothèse contestée par l'administration : ne pas le présenter comme le meilleur choix.`);
+  }
+  if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0 && s.chiffreAffairesAnnuel > 0) {
+    alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)} : le préciser avec ce résultat.`);
+  }
+  if (!meilleur) {
+    alertes.push(
+      synthese.gagnant ? "Aucun scénario n'est classable sans hypothèse contestée."
+        : s.chiffreAffairesAnnuel <= 0 ? "Chiffre d'affaires nul : aucun scénario à classer."
+          : "Aucun scénario n'est réalisable avec cette saisie.",
+    );
+  }
+  return { cols, meilleur, parts, convention, alertes };
 }
 
 function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
@@ -80,8 +104,9 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
     rang: rang < 0 ? null : rang + 1,
     exclu: motif,
     hypothese: !!c.hypothese,
-    netAnnuel: euros(c.comparable),
-    netMensuel: euros(c.comparable / 12),
+    // null : un scénario exclu n'a pas de net à présenter
+    netAnnuel: motif ? null : euros(c.comparable),
+    netMensuel: motif ? null : euros(c.comparable / 12),
     ecartAvecMeilleur: meilleur && !motif ? euros(c.comparable - meilleur.comparable) : null,
     detail: {
       revenuImposable: euros(c.r.revenuFiscal),
@@ -99,14 +124,9 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
 }
 
 export function outilSimuler(s: Situation) {
-  const { sim, cols, synthese, meilleur, parts, convention } = calculer(s);
+  const { cols, meilleur, parts, convention, alertes } = calculer(s);
   // Seuls les scénarios réalisables et sans hypothèse contestée reçoivent un rang
   const classes = cols.filter(c => !c.hypothese && !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
-  const alertes = [
-    ...(sim.depasseCesu ? [`CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`] : []),
-    ...(synthese.gagnant?.hypothese ? [`${nomColonne(synthese.gagnant)} affiche le net le plus élevé, mais repose sur une hypothèse contestée par l'administration : ne pas le présenter comme le meilleur choix.`] : []),
-    ...(!meilleur ? ["Aucun scénario n'est classable sans hypothèse contestée."] : []),
-  ];
   return {
     meilleur: meilleur ? { nom: nomColonne(meilleur), netAnnuel: euros(meilleur.comparable), netMensuel: euros(meilleur.comparable / 12) } : null,
     statuts: cols.map(c => statut(c, meilleur, classes)),
@@ -121,28 +141,52 @@ export function outilBalayer({ parametre, de, a, points, ...base }: z.output<typ
   if (parametre !== "chiffreAffairesAnnuel" && base.chiffreAffairesAnnuel === undefined) {
     throw new Error("chiffreAffairesAnnuel est requis, sauf quand c'est le paramètre balayé.");
   }
-  const resultats = Array.from({ length: points }, (_, i) => {
+  // Les bornes du balayage suivent celles du paramètre balayé
+  if (![de, a].every(v => champs[parametre].safeParse(v).success)) {
+    throw new Error(`de et a sortent des valeurs acceptées pour ${parametre}.`);
+  }
+  const calculs = Array.from({ length: points }, (_, i) => {
     const valeur = Math.round((de + (a - de) * i / (points - 1)) * 100) / 100;
-    const { cols, meilleur } = calculer({ ...base, chiffreAffairesAnnuel: base.chiffreAffairesAnnuel ?? 0, [parametre]: valeur });
-    return {
-      valeur,
-      meilleur: meilleur ? { id: meilleur.key, nom: nomColonne(meilleur), netAnnuel: euros(meilleur.comparable) } : null,
-      // null : scénario hors classement à cette valeur
-      netsAnnuels: Object.fromEntries(cols.map(c => [c.key, motifExclusion(c.r) ? null : euros(c.comparable)])),
-    };
+    return { valeur, ...calculer({ ...base, chiffreAffairesAnnuel: base.chiffreAffairesAnnuel ?? 0, [parametre]: valeur }) };
   });
+  const resultats = calculs.map(({ valeur, cols, meilleur }) => ({
+    valeur,
+    meilleur: meilleur ? { id: meilleur.key, nom: nomColonne(meilleur), netAnnuel: euros(meilleur.comparable) } : null,
+    // null : scénario hors classement à cette valeur
+    netsAnnuels: Object.fromEntries(cols.map(c => [c.key, motifExclusion(c.r) ? null : euros(c.comparable)])),
+  }));
   const changements = resultats.slice(1).flatMap((r, i) => {
     const avant = resultats[i]!;
     return r.meilleur?.id === avant.meilleur?.id ? []
       : [{ entre: avant.valeur, et: r.valeur, de: avant.meilleur?.nom ?? null, vers: r.meilleur?.nom ?? null }];
   });
-  const optimum = resultats.reduce<(typeof resultats)[number] | null>(
-    (max, r) => (r.meilleur && (!max?.meilleur || r.meilleur.netAnnuel > max.meilleur.netAnnuel) ? r : max), null);
+
+  // Première valeur qui donne le net le plus élevé, parmi celles où il y en a un
+  const maximum = (nets: { valeur: number; netAnnuel: number | null }[]) =>
+    nets.reduce<{ valeur: number; netAnnuel: number } | null>(
+      (max, { valeur, netAnnuel }) => (netAnnuel !== null && (!max || netAnnuel > max.netAnnuel) ? { valeur, netAnnuel } : max), null);
+  const decision = PARAMETRES_DE_DECISION.includes(parametre);
+  const optimum = decision ? maximum(resultats.map(r => ({ valeur: r.valeur, netAnnuel: r.meilleur?.netAnnuel ?? null }))) : null;
+
+  // Chaque alerte avec les valeurs balayées auxquelles elle s'applique
+  const alertes = [...new Set(calculs.flatMap(c => c.alertes))]
+    .map(message => ({ message, valeurs: calculs.filter(c => c.alertes.includes(message)).map(c => c.valeur) }));
+  const saisieRetenue: Record<string, unknown> = {
+    ...base, parts: calculs[0]!.parts, conventions: [...new Set(calculs.map(c => c.convention))],
+  };
+  delete saisieRetenue[parametre]; // c'est lui qui varie
+
   return {
     parametre,
     points: resultats,
     changementsDeMeilleur: changements,
-    optimum: optimum && { valeur: optimum.valeur, ...optimum.meilleur },
+    optimum: optimum && { ...optimum, ...resultats.find(r => r.valeur === optimum.valeur)!.meilleur },
+    optimumParStatut: decision
+      ? Object.fromEntries(calculs[0]!.cols.map(c =>
+          [c.key, maximum(resultats.map(r => ({ valeur: r.valeur, netAnnuel: r.netsAnnuels[c.key] ?? null })))]))
+      : null,
+    saisieRetenue,
+    alertes,
     precision: "Seules les valeurs listées sont calculées : resserrer de et a pour situer un changement plus précisément.",
     legende: { sasuPS0: "SASU IR PS 0 % (hypothèse contestée, jamais retenue comme meilleur)", sasu: "SASU IR", eurl: "EURL IR", micro: "Micro BNC", sasuIS: "SASU IS" },
     bareme: BAREME,
