@@ -60,14 +60,14 @@ export default function PageCdi() {
             <CardHead icone="activite" numero={1} titre="Votre CDI" id="h-salaire">Ce que vous gagnez aujourd'hui</CardHead>
             <div className="card-body">
               <Field label="Salaire brut annuel" hint="Primes et 13e mois compris" value={p.cdiBrut} suffix="€ / an" placeholder="ex. 45000" onChange={maj("cdiBrut")} />
-              <Field label="Avantages" hint="Montant net par an : tickets restaurant, mutuelle, intéressement…" value={p.cdiAvantages} suffix="€ / an" onChange={maj("cdiAvantages")} />
+              <Field label="Avantages" hint="Montant net par an : tickets restaurant, mutuelle, intéressement…" value={p.cdiAvantages} suffix="€ / an" placeholder="ex. 1500" onChange={maj("cdiAvantages")} />
             </div>
           </section>
 
           <section className="card" aria-labelledby="h-foyer">
             <CardHead icone="foyer" numero={2} titre="Foyer fiscal" id="h-foyer">Pour le calcul de l'impôt</CardHead>
             <div className="card-body">
-              <Field label="Autres revenus imposables du foyer" hint="Sans le salaire comparé ci-dessus (ex. salaire du conjoint) · après abattement de 10 %" value={p.autresRev} suffix="€ / an" onChange={maj("autresRev", "autres")} />
+              <Field label="Autres revenus imposables du foyer" hint="Sans le salaire comparé ci-dessus (ex. salaire du conjoint) · après abattement de 10 %" value={p.autresRev} suffix="€ / an" placeholder="ex. 25000" onChange={maj("autresRev", "autres")} />
               <ChoixFoyer situation={p.situation} enfants={p.enfants} alternes={p.alternes} parts={p.parts} onFoyer={majFoyer} onParts={maj("parts")} />
             </div>
           </section>
@@ -76,9 +76,9 @@ export default function PageCdi() {
             <CardHead icone="societe" numero={3} titre="En freelance" id="h-freelance">Votre future activité</CardHead>
             <div className="card-body">
               <Field label="Jours facturés par an" hint="Hors congés, fériés, maladie et intercontrats" value={p.jours} prefix="#" suffix="j / an" placeholder="ex. 200" onChange={maj("jours")} />
-              <Field label="Charges d'exploitation" hint="Comptable, assurance, mutuelle, logiciels, matériel…" value={p.chargesMois} suffix="€ / mois" onChange={maj("chargesMois")} />
-              <Field label="Prime de risque" hint="Majoration facultative du TJM : chômage, prévoyance, intercontrats (souvent 10 à 20 %)" value={p.cdiPrime} prefix="+" suffix="%" onChange={maj("cdiPrime")} />
-              <Field label="TJM envisagé" hint="Facultatif : celui du marché, pour comparer" value={p.tjm} suffix="€ / jour" onChange={maj("tjm")} />
+              <Field label="Charges d'exploitation" hint="Comptable, assurance, mutuelle, logiciels, matériel…" value={p.chargesMois} suffix="€ / mois" placeholder="ex. 300" onChange={maj("chargesMois")} />
+              <Field label="Prime de risque" hint="Majoration facultative du TJM : chômage, prévoyance, intercontrats (souvent 10 à 20 %)" value={p.cdiPrime} prefix="+" suffix="%" placeholder="ex. 15" onChange={maj("cdiPrime")} />
+              <Field label="TJM envisagé" hint="Facultatif : celui du marché, pour comparer" value={p.tjm} suffix="€ / jour" placeholder="ex. 500" onChange={maj("tjm")} />
               <p className="loyer-note">
                 {repris.length > 0 ? `Aussi pris en compte : ${repris.join(", ")}.` : "Ni bureau à domicile, ni CESU, ni salaire du président ne sont comptés."}
                 {" "}Prélèvements sociaux en SASU IR : {pctFr(p.tauxPS)}. <a href="./">Régler dans le simulateur</a>.
