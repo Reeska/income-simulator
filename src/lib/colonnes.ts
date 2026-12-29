@@ -19,11 +19,13 @@ export interface Colonne {
   hypothese?: boolean;
   // champs communs à tous les régimes
   r: {
-    disponible: number; ir: number; revenuFiscal: number; tmi: number;
+    disponible: number; ir: number; irFoyer: number; irSansActivite: number; revenuFiscal: number; tmi: number;
     psFoncier?: number; tresorerie?: number; depassePlafond?: boolean; depassementTolere?: boolean; sansActivite?: boolean;
   };
   // net comparable entre régimes : en micro, les charges d'exploitation sont payées sur le net
   comparable: number;
+  // net comparable, moins l'IR que le foyer doit de toute façon sur ses autres revenus
+  netFoyer: number;
   chargesDeductibles: number | null;
   cotisations: Montant;
   psBnc: number;
@@ -89,7 +91,7 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
         ],
       };
 
-  const base: Omit<Colonne, "comparable">[] = [
+  const base: Omit<Colonne, "comparable" | "netFoyer">[] = [
     { key: "sasuPS0", label: "SASU IR", sub: "PS 0%", hypothese: true, r: sasuPS0,
       chargesDeductibles: charges + cesuAnnuel, // aucune convention de mise à disposition à PS 0 %
       cotisations: cotisationsSalaire(sasuPS0), psBnc: sasuPS0.ps, is: null, dividendes: null,
@@ -122,7 +124,10 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
       dividendes,
       recus: recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), salaireNet: sasuIS_best.salaireNet },
   ];
-  return base.map(c => ({ ...c, comparable: netComparable(c.key, c.r.disponible, charges) }));
+  return base.map(c => {
+    const comparable = netComparable(c.key, c.r.disponible, charges);
+    return { ...c, comparable, netFoyer: comparable - c.r.irSansActivite };
+  });
 }
 
 // ── Synthèse : le meilleur choix, lisible d'un coup d'œil ─────────────────

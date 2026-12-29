@@ -54,7 +54,7 @@ function baremeParts(revenu: number, parts: number) {
 }
 
 // Détail du calcul : barème par parts, plafonnement du quotient familial, décote, CEHR,
-// puis crédit d'impôt sur la part des revenus étrangers
+// puis crédit d'impôt sur la part des revenus étrangers (calculé avant décote, comme sur l'avis d'impôt)
 export function calcIRDetail(revenuImposable: number, f: Foyer) {
   const { parts, situation, alterneSeule, etranger = 0 } = foyerDe(f);
   const couple = situation === "couple";
@@ -78,8 +78,9 @@ export function calcIRDetail(revenuImposable: number, f: Foyer) {
   const [bas, haut] = couple ? CEHR.couple : CEHR.seul;
   const cehr = Math.max(0, Math.min(revenu, haut) - bas) * 0.03 + Math.max(0, revenu - haut) * 0.04;
   const mondial = brut - decote + cehr;
-  // Impôt français correspondant aux revenus étrangers : mondial × étranger / revenu mondial
-  const credit = etranger > 0 ? mondial * etranger / revenu : 0;
+  // Impôt français correspondant aux revenus étrangers : impôt avant décote × étranger / revenu mondial.
+  // Non restituable : limité à l'impôt restant après décote.
+  const credit = etranger > 0 ? Math.min(mondial, (brut + cehr) * etranger / revenu) : 0;
   return { irParts, plafonnement, brut, decote, cehr, credit, total: mondial - credit };
 }
 
