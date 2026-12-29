@@ -85,6 +85,16 @@ describe("serveur MCP", () => {
     expect(r.alertes.some((x: string) => x.includes("activité professionnelle"))).toBe(attendu);
   });
 
+  it("précise que l'impôt des autres revenus n'est pas déduit", async () => {
+    const parle = (a: string) => a.includes("part due à l'activité");
+    const sans = (await appeler("simuler", { chiffreAffairesAnnuel: 90000 })).json();
+    expect(sans.alertes.some(parle)).toBe(false);
+    const avec = (await appeler("simuler", { chiffreAffairesAnnuel: 90000, autresRevenusAnnuels: 60000 })).json();
+    expect(avec.alertes.some(parle)).toBe(true);
+    const balayage = (await appeler("balayer", { chiffreAffairesAnnuel: 90000, parametre: "autresRevenusAnnuels", de: 0, a: 60000, points: 3 })).json();
+    expect(balayage.alertes.find((x: { message: string }) => parle(x.message)).valeurs).toEqual([30000, 60000]);
+  });
+
   it("explique qu'il n'y a rien à classer sans chiffre d'affaires", async () => {
     const r = (await appeler("simuler", { chiffreAffairesAnnuel: 0 })).json();
     expect(r.alertes).toEqual(["Chiffre d'affaires nul : aucun scénario à classer."]);

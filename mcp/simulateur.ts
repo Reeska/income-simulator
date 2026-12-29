@@ -85,6 +85,9 @@ function calculer(s: Situation) {
   if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0 && s.chiffreAffairesAnnuel > 0) {
     alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)} : le préciser avec ce résultat.`);
   }
+  if (s.autresRevenusAnnuels > 0) {
+    alertes.push("L'impôt sur le revenu affiché est seulement la part due à l'activité : l'impôt sur les autres revenus n'est pas déduit. Ne pas additionner un net et les autres revenus en présentant le total comme un revenu du foyer après impôt.");
+  }
   if (!meilleur) {
     alertes.push(
       synthese.gagnant ? "Aucun scénario n'est classable sans hypothèse contestée."
