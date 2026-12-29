@@ -30,6 +30,7 @@ export default function Simulator() {
   const [salaireMois, setSalaireMois] = useState(init.salaireMois);
   const salaireBrut = salaireMois * 12; // brut annuel, utilisé par les calculs
   const [autresRev, setAutres] = useState(init.autresRev);
+  const [revEtrangers, setEtrangers] = useState(init.revEtrangers);
   const [cesu, setCesu]        = useState(init.cesu);
   const [parts, setParts]      = useState(init.parts);
   const [enfants, setEnfants]  = useState(init.enfants);
@@ -63,8 +64,8 @@ export default function Simulator() {
   const updateJours = v => { setJours(v); ecrire("jours", v); if (tjm > 0 && v > 0) { const newCa = tjm * v; setCa(newCa); ecrire("ca", newCa); } };
 
   const sim = useMemo(
-    () => simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, alterneSeule, tauxPS, convention, frais, depassementPonctuel }),
-    [ca, charges, loyer, cesu, salaireBrut, autresRev, parts, situation, alterneSeule, tauxPS, convention, frais, depassementPonctuel],
+    () => simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, revEtrangers, parts, situation, alterneSeule, tauxPS, convention, frais, depassementPonctuel }),
+    [ca, charges, loyer, cesu, salaireBrut, autresRev, revEtrangers, parts, situation, alterneSeule, tauxPS, convention, frais, depassementPonctuel],
   );
   const {
     foyer, cesuSaisi, depasseCesu, micro,
@@ -159,6 +160,17 @@ export default function Simulator() {
                 suffix="€ / an"
                 onChange={update(setAutres, "autres")}
               />
+              {/* Cas particulier : replié tant qu'il n'est pas utilisé */}
+              <details className="parts-manuel" open={init.revEtrangers > 0 || undefined}>
+                <summary>Revenus imposés à l'étranger (cas particulier)</summary>
+                <Field
+                  label="Revenus étrangers au taux effectif"
+                  hint="Crédit d'impôt égal à l'impôt français (ex. quote-part d'une LLP britannique imposée au Royaume-Uni) · montant avant impôt étranger · comptent pour le taux sans être imposés en France · pas pour des dividendes"
+                  value={revEtrangers}
+                  suffix="€ / an"
+                  onChange={update(setEtrangers, "etrangers")}
+                />
+              </details>
               <div className="parts-field" style={{ marginTop: "0.75rem" }}>
                 <span className="field-label" id="lbl-situation">Situation du foyer <span className="hint">détermine le plafonnement du quotient familial et la décote</span></span>
                 <div className="parts-btns" role="group" aria-labelledby="lbl-situation">
@@ -322,6 +334,12 @@ export default function Simulator() {
             </div>
             <Classement cols={cols} synthese={synthese} />
           </section>
+
+          {revEtrangers > 0 && (
+            <div className="info-note">
+              Vos revenus étrangers ({fmt(revEtrangers)}) augmentent le <strong>taux</strong> d'imposition sans être imposés en France, au titre du crédit d'impôt égal à l'impôt français. Le net affiché ne les inclut pas.
+            </div>
+          )}
 
           {autresRev > 0 && (
             <div className="info-note">

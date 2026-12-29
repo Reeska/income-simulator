@@ -9,9 +9,11 @@ export function pct(n: number): string { return (n * 100).toFixed(1).replace("."
 export interface LigneDetail { label: string; value: string; sub?: boolean; bold?: boolean; red?: boolean }
 
 export function irTranches(revenu: number, foyer: Foyer, autresRev = 0): LigneDetail[] {
-  const { parts } = foyerDe(foyer);
-  const base = revenu / parts;
-  const lines: LigneDetail[] = [{ label: `Base imposable`, value: fmt(revenu) }, { label: `÷ ${parts} parts`, value: fmt(base), sub: true }];
+  const { parts, etranger = 0 } = foyerDe(foyer);
+  const base = (revenu + etranger) / parts;
+  const lines: LigneDetail[] = [{ label: `Base imposable`, value: fmt(revenu) }];
+  if (etranger > 0) lines.push({ label: "Revenus étrangers, pour le taux", value: `+ ${fmt(etranger)}`, sub: true });
+  lines.push({ label: `÷ ${parts} parts`, value: fmt(base), sub: true });
   for (const t of TRANCHES) {
     if (base <= t.min) break;
     const m = Math.min(base, t.max) - t.min;
@@ -21,6 +23,7 @@ export function irTranches(revenu: number, foyer: Foyer, autresRev = 0): LigneDe
   if (d.plafonnement > 0) lines.push({ label: "Plafonnement du quotient familial", value: `− ${fmt(d.plafonnement)}`, sub: true });
   if (d.decote > 0) lines.push({ label: "Décote", value: `+ ${fmt(d.decote)}`, sub: true });
   if (d.cehr > 0) lines.push({ label: "Contribution hauts revenus", value: `− ${fmt(d.cehr)}`, sub: true });
+  if (d.credit > 0) lines.push({ label: "Crédit d'impôt sur revenus étrangers", value: `+ ${fmt(d.credit)}`, sub: true });
   const sansActivite = calcIR(Math.max(0, autresRev), foyer);
   if (sansActivite > 0) {
     lines.push({ label: "IR du foyer", value: `− ${fmt(d.total)}` });
