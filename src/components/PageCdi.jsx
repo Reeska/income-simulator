@@ -75,6 +75,11 @@ export default function PageCdi() {
                 {p.convention === "loyer" && <Field label="Loyer du bureau" value={p.loyer} suffix="€ / mois" placeholder="ex. 300" onChange={maj("loyer")} />}
                 {p.convention === "gratuite" && <Field label="Frais d'occupation remboursés" value={p.frais} suffix="€ / mois" placeholder="ex. 80" onChange={maj("frais")} />}
                 <Field label="CESU préfinancés" hint={`Plafond d'exonération ${fmt(PLAFOND_CESU)} par an`} value={p.cesu} suffix="€ / mois" placeholder="ex. 100" onChange={maj("cesu")} />
+                {p.cesu * 12 > PLAFOND_CESU && (
+                  <p className="loyer-note warn">
+                    Le plafond annuel de {fmt(PLAFOND_CESU)} est dépassé : l'excédent ({fmt(p.cesu * 12 - PLAFOND_CESU)}) n'est pas pris en compte.
+                  </p>
+                )}
                 <Field label="Salaire brut du président" hint="SASU uniquement" value={p.salaireMois} suffix="€ / mois" placeholder="ex. 2000" onChange={maj("salaireMois", "salMois")} />
                 <Field label="Revenus étrangers au taux effectif" hint="Cas particulier : revenus ouvrant droit à un crédit d'impôt égal à l'impôt français" value={p.revEtrangers} suffix="€ / an" onChange={maj("revEtrangers", "etrangers")} />
                 <div className="parts-field">
