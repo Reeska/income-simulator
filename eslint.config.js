@@ -6,7 +6,7 @@ import jsxA11y from "eslint-plugin-jsx-a11y";
 import tseslint from "typescript-eslint";
 
 export default [
-  { ignores: ["dist/**", "node_modules/**"] },
+  { ignores: ["dist/**", ".cloudflare/**", ".wrangler/**", "node_modules/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended.map(c => ({ ...c, files: ["**/*.ts"] })),
   {

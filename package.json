@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
+    "build": "vite build --mode github-pages",
+    "preview": "vite preview --mode github-pages",
     "mcp": "tsx mcp/stdio.ts",
     "test": "vitest run",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:cloudflare": "cf build",
+    "deploy:cloudflare": "npm run lint && npm run typecheck && npm test && cf deploy"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",
@@ -19,10 +21,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@eslint/js": "^9.39.5",
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^22.20.8",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^6.4.0",
+    "cf": "^1.4.0",
     "eslint": "^9.39.5",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react": "^7.37.5",
@@ -31,10 +35,10 @@
     "tsx": "^4.23.18",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vite": "^6.4.6",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19.0"
   }
 }
