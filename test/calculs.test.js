@@ -1,11 +1,26 @@
 // Tests de caractérisation : les attendus ont été produits en exécutant le code
 // d'origine (src/App.jsx au commit 8d3a7fc). Ils figent le comportement, ils ne
 // certifient pas les règles fiscales.
-import { describe, it, expect } from "vitest";
+// Ils tournent sur le barème des revenus 2025, figé ci-dessous : ils vérifient les formules et restent
+// valables quand le barème change. Les valeurs de l'année sont vérifiées dans bareme.test.js.
+import { describe, it, expect, vi } from "vitest";
 import {
   calcIR, calcIRDetail, getTMI, calcIS, abattementFrais, partsFoyer, loyerImposable,
   calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme,
 } from "../src/lib/calculs";
+
+vi.mock("../src/lib/bareme2027", async original => ({
+  ...await original(),
+  TRANCHES: [
+    { min: 0,      max: 11600,    taux: 0    },
+    { min: 11600,  max: 29579,    taux: 0.11 },
+    { min: 29579,  max: 84577,    taux: 0.30 },
+    { min: 84577,  max: 181917,   taux: 0.41 },
+    { min: 181917, max: Infinity, taux: 0.45 },
+  ],
+  PLAFOND_DEMI_PART: 1807, PLAFOND_ISOLE: 4262, DECOTE_SEUL: 897, DECOTE_COUPLE: 1483,
+  ABATT_FRAIS_MIN: 509, ABATT_FRAIS_MAX: 14555,
+}));
 import { fmt, pct, irTranches } from "../src/lib/format";
 import { TRANCHES, TAUX_PS_FONCIER } from "../src/lib/calculs";
 import { construireColonnes, synthetiser, nomColonne } from "../src/lib/colonnes";

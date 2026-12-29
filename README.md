@@ -2,7 +2,7 @@
 
 Simulateur de revenu net pour freelance : compare **SASU à l'IR**, **EURL à l'IR**, **micro-entreprise BNC** et **SASU à l'IS** (PFU ou barème progressif, le plus avantageux est choisi automatiquement).
 
-Simulation indicative (barème IR 2026 sur revenus 2025, prélèvements sociaux LFSS 2026). Consulte un expert-comptable pour ta situation réelle.
+Simulation indicative (barème IR 2027 sur revenus 2026, loi de finances adoptée en attente de promulgation, prélèvements sociaux LFSS 2026). Consulte un expert-comptable pour ta situation réelle.
 
 ## Ce que l'on peut simuler
 
@@ -28,7 +28,7 @@ npm run build
 ```
 
 Les calculs (`src/lib`) sont en TypeScript ; l'interface (`src/App.jsx`, `src/components`) reste en JSX.
-Les paramètres fiscaux de l'année (barème, plafonds, taux) sont centralisés dans `src/lib/bareme2026.ts`, avec leur source.
+Les paramètres fiscaux de l'année (barème, plafonds, taux) sont centralisés dans `src/lib/bareme2027.ts`, avec leur source.
 
 `npm run dev` sert le site sur `/` avec le Worker (`/mcp`), dans le moteur Cloudflare.
 

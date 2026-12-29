@@ -2,7 +2,7 @@
 // Aucune règle fiscale ici, et rien qui dépende du transport (stdio aujourd'hui, HTTP ensuite).
 import { z } from "zod";
 import { partsFoyer, PLAFOND_CESU, PLAFOND_MICRO, TAUX_PS_PATRI, TAUX_PS_PRO } from "../src/lib/calculs";
-import { ANNEE_IMPOSITION, ANNEE_REVENUS } from "../src/lib/bareme2026";
+import { ANNEE_IMPOSITION, ANNEE_REVENUS } from "../src/lib/bareme2027";
 import { construireColonnes, synthetiser, nomColonne, principalDe } from "../src/lib/colonnes";
 import type { Colonne } from "../src/lib/colonnes";
 import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";

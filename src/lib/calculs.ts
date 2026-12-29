@@ -3,7 +3,7 @@
 import {
   TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER,
   ABATT_FRAIS_MIN, ABATT_FRAIS_MAX, PLAFOND_DEMI_PART, PLAFOND_ISOLE, DECOTE_TAUX, DECOTE_SEUL, DECOTE_COUPLE, CEHR,
-} from "./bareme2026";
+} from "./bareme2027";
 export { TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER };
 
 // Le foyer peut être un nombre de parts (situation déduite : couple à partir de 2 parts)
@@ -254,7 +254,7 @@ export function calcSasuIS_bareme(ca: number, charges: number, loyer: number, ex
 
 // ── CESU préfinancés ──────────────────────────────────────────────────────
 // Charge déductible pour la société, exonérée IR + cotisations pour le bénéficiaire
-// Plafond d'exonération : voir bareme2026.js
+// Plafond d'exonération : voir bareme2027.ts
 
 // ── Micro-foncier ─────────────────────────────────────────────────────────
 // Abattement 30% si revenus fonciers annuels ≤ 15 000 € (à apprécier sur l'ensemble des revenus fonciers du foyer)

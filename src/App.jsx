@@ -3,7 +3,7 @@ import "./App.css";
 import {
   TAUX_PS_PRO, TAUX_PS_PATRI, TAUX_PS_FONCIER, partsFoyer, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, PFU,
 } from "./lib/calculs";
-import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2026";
+import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2027";
 import { fmt, pctFr } from "./lib/format";
 import { construireColonnes, synthetiser, principalDe } from "./lib/colonnes";
 import { HYPOTHESES } from "./lib/hypotheses";
