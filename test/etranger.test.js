@@ -24,17 +24,11 @@ describe("taux effectif", () => {
     expect(calcIR(0, avec(0))).toBe(0);
   });
 
-  it("calcule le crédit avant la décote", () => {
-    // brut (20 000 − 11 855) × 11 % = 895,95 ; crédit 895,95 × 5 000 / 20 000 = 223,99 ; décote 509,58
+  it("calcule le crédit après la décote, sur l'impôt effectivement dû", () => {
+    // brut 895,95 − décote 509,58 = 386,37 ; crédit 386,37 × 5 000 / 20 000 = 96,59
     const d = calcIRDetail(15000, avec(5000));
-    expect(d.credit).toBeCloseTo(223.99, 2);
-    expect(d.total).toBeCloseTo(162.38, 2);
-  });
-
-  it("limite le crédit à l'impôt restant après décote", () => {
-    const d = calcIRDetail(5000, avec(15000));
-    expect(d.credit).toBeCloseTo(386.37, 2);
-    expect(d.total).toBe(0);
+    expect(d.credit).toBeCloseTo(96.59, 2);
+    expect(d.total).toBeCloseTo(289.78, 2);
   });
 
   it("retient la tranche marginale du revenu mondial", () => {
@@ -52,18 +46,13 @@ describe("taux effectif", () => {
     expect(etr.sasuIS.pfuDividendes).toBe(sans.sasuIS.pfuDividendes);
   });
 
-  it("retire tout l'impôt du foyer dans le net après impôt du foyer", () => {
+  it("donne l'impôt total du foyer à côté de la part due à l'activité", () => {
     const foyer = { ...SAISIE, autresRev: 20000, revEtrangers: 30000 };
     const cols = construireColonnes(simuler(foyer), { charges: 3000, salaireBrut: 0, tauxPS: 0.186 });
-    const autres = calcIR(20000, avec(30000));
-    expect(autres).toBeGreaterThan(0);
-    for (const c of cols) expect(c.netFoyer).toBeCloseTo(c.comparable - autres, 6);
     const sasu = cols.find(c => c.key === "sasu");
-    expect(sasu.netFoyer).toBeCloseTo(57000 - 57000 * 0.186 - calcIR(77000, avec(30000)), 6);
+    expect(sasu.r.irFoyer).toBeCloseTo(calcIR(77000, avec(30000)), 6);
     const mcp = outilSimuler(schemaSimuler.parse({ chiffreAffairesAnnuel: 60000, chargesMensuelles: 250, autresRevenusAnnuels: 20000, revenusEtrangersAnnuels: 30000 }));
-    const s = mcp.statuts.find(x => x.id === "sasu");
-    expect(s.netApresImpotFoyerAnnuel).toBe(Math.round(sasu.netFoyer));
-    expect(s.detail.impotTotalDuFoyer).toBe(Math.round(sasu.r.irFoyer));
+    expect(mcp.statuts.find(x => x.id === "sasu").detail.impotTotalDuFoyer).toBe(Math.round(sasu.r.irFoyer));
   });
 
   it("montre le crédit dans le détail de l'impôt, avec le même total", () => {

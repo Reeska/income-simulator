@@ -87,7 +87,7 @@ function calculer(s: Situation) {
     alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)} : le préciser avec ce résultat.`);
   }
   if (s.autresRevenusAnnuels > 0) {
-    alertes.push("impotSurLeRevenu, netAnnuel et netMensuel ne retiennent que la part due à l'activité : l'impôt sur les autres revenus n'est pas déduit. Pour ce qui reste une fois payé tout l'impôt sur le revenu du foyer (impotTotalDuFoyer), prendre netApresImpotFoyerAnnuel ou netApresImpotFoyerMensuel, qui ne comprennent pas les autres revenus eux-mêmes. Ne pas additionner netAnnuel et les autres revenus en présentant le total comme un revenu du foyer après impôt.");
+    alertes.push("impotSurLeRevenu, netAnnuel et netMensuel ne retiennent que la part due à l'activité : l'impôt sur les autres revenus n'est pas déduit (impôt total du foyer : impotTotalDuFoyer). Ne pas additionner un net et les autres revenus en présentant le total comme un revenu du foyer après impôt.");
   }
   if (s.revenusEtrangersAnnuels > 0) {
     alertes.push("Revenus étrangers au taux effectif : ils ne sont ni imposés en France ni comptés dans les nets affichés. Cela suppose un crédit d'impôt égal à l'impôt français, à confirmer selon la convention fiscale et la nature du revenu. Prélèvements sociaux sur ces revenus non modélisés.");
@@ -114,8 +114,6 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
     // null : un scénario exclu n'a pas de net à présenter
     netAnnuel: motif ? null : euros(c.comparable),
     netMensuel: motif ? null : euros(c.comparable / 12),
-    netApresImpotFoyerAnnuel: motif ? null : euros(c.netFoyer),
-    netApresImpotFoyerMensuel: motif ? null : euros(c.netFoyer / 12),
     ecartAvecMeilleur: meilleur && !motif ? euros(c.comparable - meilleur.comparable) : null,
     detail: {
       revenuImposable: euros(c.r.revenuFiscal),

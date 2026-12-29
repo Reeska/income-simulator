@@ -222,7 +222,7 @@ export const Classement = ({ cols, synthese }) => {
 };
 
 // Détail du calcul sur mobile : un statut à la fois, choisi par pastilles, au lieu du tableau large
-export const DetailMobile = ({ cols, principal, motifs, lignes, autresRev }) => {
+export const DetailMobile = ({ cols, principal, motifs, lignes }) => {
   const [choix, setChoix] = useState(null);
   const c = cols.find(col => col.key === choix) ?? principal ?? cols[0];
   if (!c) return null;
@@ -264,14 +264,6 @@ export const DetailMobile = ({ cols, principal, motifs, lignes, autresRev }) => 
             </li>
           );
         })}
-        {autresRev > 0 && (
-          <li className="dm-ligne">
-            <div className="dm-rang">
-              <span className="dm-label">Net après impôt total du foyer<small style={{ display: "block" }}>≈ {fmt(c.netFoyer / 12)} / mois</small></span>
-              <span className="dm-val">{fmt(c.netFoyer)}</span>
-            </div>
-          </li>
-        )}
         <li className="dm-ligne dm-total">
           <div className="dm-rang">
             <span className="dm-label">Net / an<small>≈ {fmt(c.comparable / 12)} / mois</small></span>

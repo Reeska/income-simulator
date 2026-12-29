@@ -343,7 +343,7 @@ export default function Simulator() {
 
           {autresRev > 0 && (
             <div className="info-note">
-              IR affiché = impôt <strong>dû à l'activité</strong> : IR avec autres revenus et activité, moins IR sur les seuls autres revenus ({fmt(autresRev)}). La TMI reste celle du foyer. Le « net après impôt total du foyer » retire aussi l'IR sur ces autres revenus, sans les compter dans le net.
+              IR affiché = impôt <strong>dû à l'activité</strong> : IR avec autres revenus et activité, moins IR sur les seuls autres revenus ({fmt(autresRev)}). La TMI reste celle du foyer.
             </div>
           )}
 
@@ -363,7 +363,7 @@ export default function Simulator() {
             const lignes = lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer, motifs });
             return (
               <>
-              <DetailMobile cols={cols} principal={principal ?? cols.find((_, i) => classement.gagne[i])} motifs={motifs} lignes={lignes} autresRev={autresRev} />
+              <DetailMobile cols={cols} principal={principal ?? cols.find((_, i) => classement.gagne[i])} motifs={motifs} lignes={lignes} />
               <div className="comp-table-wrap">
                 <table className={`comp-table ${classesExclues}`}>
                   <thead>
@@ -389,18 +389,6 @@ export default function Simulator() {
                       <td>≈ par mois</td>
                       {cols.map(c => <td key={c.key}>{fmt(c.comparable / 12)}</td>)}
                     </tr>
-                    {autresRev > 0 && (
-                      <>
-                        <tr>
-                          <td>Net après impôt total du foyer</td>
-                          {cols.map(c => <td key={c.key}>{fmt(c.netFoyer)}</td>)}
-                        </tr>
-                        <tr className="monthly-row">
-                          <td>≈ par mois</td>
-                          {cols.map(c => <td key={c.key}>{fmt(c.netFoyer / 12)}</td>)}
-                        </tr>
-                      </>
-                    )}
                     <tr className="diff-row">
                       <td>vs meilleur</td>
                       {cols.map((c, i) => <EcartCell key={c.key} exclu={motifs[i]} gagne={gagne[i]} diff={c.comparable - bestNet} />)}
