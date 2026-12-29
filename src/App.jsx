@@ -100,7 +100,10 @@ export default function Simulator() {
                 <p>SASU IR · EURL IR · Micro BNC · SASU IS, comparés sur votre situation</p>
               </div>
             </div>
-            <span className="badge">Barème {ANNEE_IMPOSITION} · revenus {ANNEE_REVENUS}</span>
+            <div className="topbar-actions">
+              <a className="lien-mcp" href="assistant.html">Utiliser avec une IA</a>
+              <span className="badge">Barème {ANNEE_IMPOSITION} · revenus {ANNEE_REVENUS}</span>
+            </div>
           </div>
         </header>
         <SyntheseMini synthese={synthese} variante="mobile" />
