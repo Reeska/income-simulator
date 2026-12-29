@@ -63,13 +63,11 @@ Le serveur tourne sur la machine et n'envoie rien en ligne ; les montants saisis
 
 ## Déploiement
 
-Deux cibles, depuis le même code :
+Chaque push sur `main` déclenche le workflow GitHub Actions (`.github/workflows/deploy.yml`) : lint, typage et tests, puis deux publications depuis le même code.
 
-- **GitHub Pages** (site seul) : chaque push sur `main` déclenche le workflow GitHub Actions qui lance lint et tests, puis publie. `npm run build` produit cette version, sous `/income-simulator/`. Réglage à faire une fois : Settings → Pages → Source : **GitHub Actions**.
-- **Cloudflare Workers** (site et serveur MCP, sur `tedori.swinv.com`) : à la main, après `npx cf auth login`.
+- **GitHub Pages** (site seul) : `npm run build`, sous `/income-simulator/`. Réglage à faire une fois : Settings → Pages → Source : **GitHub Actions**.
+- **Cloudflare Workers** (site et serveur MCP, sur `tedori.swinv.com`) : `cf deploy`, configuré par `cloudflare.config.ts`. Réglage à faire une fois : les secrets `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` dans Settings → Secrets and variables → Actions.
 
-```bash
-npm run deploy:cloudflare
-```
+Pour déployer sur Cloudflare à la main : `npx cf auth login`, puis `npm run deploy:cloudflare`.
 
-La configuration est dans `cloudflare.config.ts`. Le serveur MCP en ligne (`https://tedori.swinv.com/mcp`) est public et sans authentification : quiconque connaît l'adresse peut l'appeler. Les montants envoyés transitent par Cloudflare ; le Worker ne les enregistre pas et les journaux sont désactivés.
+Le serveur MCP en ligne (`https://tedori.swinv.com/mcp`) est public et sans authentification : quiconque connaît l'adresse peut l'appeler. Les montants envoyés transitent par Cloudflare ; le Worker ne les enregistre pas et les journaux sont désactivés.
