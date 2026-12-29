@@ -20,9 +20,9 @@ const appeler = async (name: string, args: Record<string, unknown>) => {
 };
 
 describe("serveur MCP", () => {
-  it("expose les trois outils", async () => {
+  it("expose les quatre outils", async () => {
     const { tools } = await client.listTools();
-    expect(tools.map(t => t.name).sort()).toEqual(["balayer", "hypotheses", "simuler"]);
+    expect(tools.map(t => t.name).sort()).toEqual(["balayer", "hypotheses", "simuler", "tjm_equivalent"]);
   });
 
   it("renvoie les mêmes nets que la bibliothèque, avec les montants mensuels convertis", async () => {
@@ -41,6 +41,16 @@ describe("serveur MCP", () => {
     expect(par.sasuPS0).toMatchObject({ rang: null, hypothese: true });
     expect(par.micro).toMatchObject({ rang: null, exclu: "plafond" });
     expect(r.meilleur.nom).toBe(r.statuts.find((s: { rang: number }) => s.rang === 1).nom);
+  });
+
+  it("donne le TJM équivalent à un CDI, qui redonne le net visé", async () => {
+    const r = (await appeler("tjm_equivalent", { salaireBrutAnnuelCDI: 45000, chargesMensuelles: 600, joursFactures: 210 })).json();
+    expect(r.cdi.netAEgaler).toBeGreaterThan(30000);
+    expect(r.meilleur.hypothese).toBe(false);
+    expect(r.meilleur.tjm).toBe(Math.min(...r.statuts.filter((s: { hypothese: boolean; tjm: number | null }) => !s.hypothese && s.tjm !== null).map((s: { tjm: number }) => s.tjm)));
+    const verif = (await appeler("simuler", { chiffreAffairesAnnuel: r.meilleur.chiffreAffairesAnnuel, chargesMensuelles: 600 })).json();
+    const net = verif.statuts.find((s: { id: string }) => s.id === r.meilleur.id).netAnnuel;
+    expect(Math.abs(net - r.cdi.netAEgaler)).toBeLessThanOrEqual(2); // CA et nets arrondis à l'euro
   });
 
   it("déduit les parts du foyer", async () => {

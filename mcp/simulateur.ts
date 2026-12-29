@@ -9,6 +9,7 @@ import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";
 import type { Convention } from "../src/lib/simulation";
 import { SITUATIONS } from "../src/lib/storage";
 import { HYPOTHESES } from "../src/lib/hypotheses";
+import { netCdiPour, tjmEquivalents } from "../src/lib/cdi";
 import { pctFr } from "../src/lib/format";
 
 const montant = (max: number, description: string) => z.number().min(0).max(max).default(0).describe(description);
@@ -52,6 +53,15 @@ export const schemaBalayer = z.strictObject({
   points: z.number().int().min(2).max(101).default(11).describe("Nombre de valeurs calculées, bornes comprises"),
 });
 
+// Le CA est le résultat cherché : ni lui, ni le dépassement ponctuel (un revenu durable ne peut pas s'en servir)
+export const schemaTjmEquivalent = z.strictObject(champs).omit({ chiffreAffairesAnnuel: true, depassementPonctuel: true }).extend({
+  autresRevenusAnnuels: champs.autresRevenusAnnuels.describe("Autres revenus imposables du foyer, en euros PAR AN et après abattement, SANS le salaire de CDI comparé (ex. salaire du conjoint)"),
+  salaireBrutAnnuelCDI: z.number().min(0).max(1e6).describe("Salaire brut du CDI à égaler, en euros PAR AN, primes et 13e mois compris"),
+  avantagesNetsAnnuelsCDI: montant(1e5, "Avantages nets non imposés du CDI, en euros PAR AN (tickets restaurant, mutuelle, intéressement…)"),
+  joursFactures: z.number().int().min(1).max(366).default(200).describe("Jours facturés par an en freelance"),
+  primeRisquePourcent: montant(100, "Majoration facultative du TJM en %, pour compenser la protection du CDI (chômage, prévoyance, intercontrats)"),
+});
+
 export type Situation = z.output<typeof schemaSimuler>;
 
 const euros = (n: number) => Math.round(n);
@@ -59,21 +69,26 @@ const euros = (n: number) => Math.round(n);
 const AVERTISSEMENT = "Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.";
 const BAREME = { anneeImposition: ANNEE_IMPOSITION, anneeRevenus: ANNEE_REVENUS };
 
-function calculer(s: Situation) {
+// Traduit les champs des outils en saisie pour src/lib (montants mensuels ramenés à l'année)
+function saisieDe(s: Omit<Situation, "chiffreAffairesAnnuel" | "depassementPonctuel">) {
   if (s.loyerMensuel > 0 && s.fraisOccupationMensuels > 0) {
     throw new Error("loyerMensuel et fraisOccupationMensuels s'excluent : une seule convention de mise à disposition.");
   }
   if (s.enfantsAlternes > s.enfants) throw new Error("enfantsAlternes ne peut pas dépasser enfants.");
   const convention: Convention = s.loyerMensuel > 0 ? CONVENTIONS[2] : s.fraisOccupationMensuels > 0 ? CONVENTIONS[1] : CONVENTIONS[0];
   const parts = s.parts ?? partsFoyer(s.situation, s.enfants, s.enfantsAlternes);
-  const charges = s.chargesMensuelles * 12;
-  const salaireBrut = s.salaireBrutMensuel * 12;
-  const sim = simuler({
-    ca: s.chiffreAffairesAnnuel, charges, loyer: s.loyerMensuel, frais: s.fraisOccupationMensuels, cesu: s.cesuMensuel,
-    salaireBrut, autresRev: s.autresRevenusAnnuels, revEtrangers: s.revenusEtrangersAnnuels, parts, situation: s.situation,
+  return {
+    charges: s.chargesMensuelles * 12, loyer: s.loyerMensuel, frais: s.fraisOccupationMensuels, cesu: s.cesuMensuel,
+    salaireBrut: s.salaireBrutMensuel * 12, autresRev: s.autresRevenusAnnuels, revEtrangers: s.revenusEtrangersAnnuels, parts, situation: s.situation,
     alterneSeule: s.enfants > 0 && s.enfantsAlternes === s.enfants,
-    tauxPS: s.tauxPrelevementsSociaux, convention, depassementPonctuel: s.depassementPonctuel,
-  });
+    tauxPS: s.tauxPrelevementsSociaux, convention,
+  };
+}
+
+function calculer(s: Situation) {
+  const saisie = saisieDe(s);
+  const { parts, convention, charges, salaireBrut } = saisie;
+  const sim = simuler({ ...saisie, ca: s.chiffreAffairesAnnuel, depassementPonctuel: s.depassementPonctuel });
   const cols = construireColonnes(sim, { charges, salaireBrut, tauxPS: s.tauxPrelevementsSociaux });
   const synthese = synthetiser(cols);
   const meilleur = principalDe(synthese);
@@ -197,6 +212,39 @@ export function outilBalayer({ parametre, de, a, points, ...base }: z.output<typ
     alertes,
     precision: "Seules les valeurs listées sont calculées : resserrer de et a pour situer un changement plus précisément.",
     legende: { sasuPS0: "SASU IR PS 0 % (hypothèse contestée, jamais retenue comme meilleur)", sasu: "SASU IR", eurl: "EURL IR", micro: "Micro BNC", sasuIS: "SASU IS" },
+    bareme: BAREME,
+    avertissement: AVERTISSEMENT,
+  };
+}
+
+export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
+  const saisie = saisieDe(s);
+  const cdi = netCdiPour(s.salaireBrutAnnuelCDI, saisie, s.avantagesNetsAnnuelsCDI);
+  const { lignes, meilleur } = tjmEquivalents(saisie, cdi.net, { jours: s.joursFactures, prime: s.primeRisquePourcent / 100 });
+  const vers = (l: (typeof lignes)[number]) => ({
+    id: l.key, nom: l.nom, hypothese: l.hypothese, statut: l.statut,
+    tjm: l.tjm === null ? null : Math.ceil(l.tjm),
+    chiffreAffairesAnnuel: l.ca === null ? null : euros(l.ca),
+    netAnnuel: l.net === null ? null : euros(l.net),
+  });
+  const alertes = [
+    "À net égal, le freelance n'a ni congés payés ni assurance chômage, et a une protection sociale plus faible : le dire avec le TJM.",
+  ];
+  if (saisie.autresRev > 0) alertes.push("autresRevenusAnnuels ne doit pas contenir le salaire de CDI comparé.");
+  if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0) {
+    alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)}.`);
+  }
+  if (saisie.salaireBrut === 0) alertes.push("Sans salaire de président, la SASU ne valide aucun trimestre de retraite.");
+  return {
+    cdi: {
+      brutAnnuel: euros(cdi.brut), cotisationsSalariales: euros(cdi.cotisations.total), netAvantImpot: euros(cdi.netAvantIR),
+      impotDuAuSalaire: euros(cdi.ir), avantages: euros(cdi.avantages), netAEgaler: euros(cdi.net),
+    },
+    meilleur: meilleur ? vers(meilleur) : null,
+    statuts: lignes.map(vers),
+    legendeStatut: { ok: "net égalé", plancher: "le CA minimal que la société peut financer rapporte déjà plus", plafond: "il faudrait dépasser le plafond micro", inatteignable: "aucun CA raisonnable n'y suffit" },
+    saisieRetenue: { ...s, parts: saisie.parts, convention: saisie.convention },
+    alertes,
     bareme: BAREME,
     avertissement: AVERTISSEMENT,
   };

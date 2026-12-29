@@ -1,7 +1,7 @@
 // Déclaration des outils MCP, indépendante du transport.
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { schemaSimuler, schemaBalayer, outilSimuler, outilBalayer, outilHypotheses } from "./simulateur";
+import { schemaSimuler, schemaBalayer, schemaTjmEquivalent, outilSimuler, outilBalayer, outilTjmEquivalent, outilHypotheses } from "./simulateur";
 
 const reponse = (resultat: object) => ({ content: [{ type: "text" as const, text: JSON.stringify(resultat) }] });
 const LECTURE_SEULE = { readOnlyHint: true, openWorldHint: false };
@@ -25,6 +25,13 @@ export function creerServeur(): McpServer {
     inputSchema: schemaBalayer,
     annotations: LECTURE_SEULE,
   }, async saisie => reponse(outilBalayer(saisie)));
+
+  serveur.registerTool("tjm_equivalent", {
+    title: "TJM équivalent à un CDI",
+    description: "À partir d'un salaire brut annuel en CDI, le TJM freelance qui donne le même net après impôt dans chaque statut. Le CDI est calculé pour un non-cadre. Attention aux unités : certains montants sont annuels, d'autres mensuels.",
+    inputSchema: schemaTjmEquivalent,
+    annotations: LECTURE_SEULE,
+  }, async saisie => reponse(outilTjmEquivalent(saisie)));
 
   serveur.registerTool("hypotheses", {
     title: "Hypothèses du modèle",
