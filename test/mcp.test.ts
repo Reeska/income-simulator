@@ -53,6 +53,11 @@ describe("serveur MCP", () => {
     expect(Math.abs(net - r.cdi.netAEgaler)).toBeLessThanOrEqual(2); // CA et nets arrondis à l'euro
   });
 
+  it("signale le plafond CESU dans le TJM équivalent", async () => {
+    const r = (await appeler("tjm_equivalent", { salaireBrutAnnuelCDI: 45000, cesuMensuel: 1000 })).json();
+    expect(r.alertes.some((x: string) => x.startsWith("CESU au-delà du plafond"))).toBe(true);
+  });
+
   it("déduit les parts du foyer", async () => {
     const r = (await appeler("simuler", { chiffreAffairesAnnuel: 60000, situation: "couple", enfants: 2 })).json();
     expect(r.saisieRetenue.parts).toBe(3);
@@ -116,6 +121,7 @@ describe("serveur MCP", () => {
     ["un montant négatif", "simuler", { chiffreAffairesAnnuel: -1 }],
     ["loyer et frais ensemble", "simuler", { chiffreAffairesAnnuel: 50000, loyerMensuel: 1, fraisOccupationMensuels: 1 }],
     ["plus d'enfants alternés que d'enfants", "simuler", { chiffreAffairesAnnuel: 50000, enfantsAlternes: 1 }],
+    ["un salaire à égaler nul", "tjm_equivalent", { salaireBrutAnnuelCDI: 0 }],
     ["un balayage sans CA", "balayer", { parametre: "salaireBrutMensuel", de: 0, a: 1000 }],
     ["un balayage hors des bornes du paramètre", "balayer", { chiffreAffairesAnnuel: 50000, parametre: "loyerMensuel", de: 0, a: 2_000_000 }],
   ])("refuse %s", async (_, outil, args) => {

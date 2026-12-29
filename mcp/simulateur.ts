@@ -56,7 +56,7 @@ export const schemaBalayer = z.strictObject({
 // Le CA est le résultat cherché : ni lui, ni le dépassement ponctuel (un revenu durable ne peut pas s'en servir)
 export const schemaTjmEquivalent = z.strictObject(champs).omit({ chiffreAffairesAnnuel: true, depassementPonctuel: true }).extend({
   autresRevenusAnnuels: champs.autresRevenusAnnuels.describe("Autres revenus imposables du foyer, en euros PAR AN et après abattement, SANS le salaire comparé (ex. salaire du conjoint)"),
-  salaireBrutAnnuelCDI: z.number().min(0).max(1e6).describe("Salaire brut à égaler (CDI, CDD…), en euros PAR AN, primes et 13e mois compris"),
+  salaireBrutAnnuelCDI: z.number().positive().max(1e6).describe("Salaire brut à égaler (CDI, CDD…), en euros PAR AN, primes et 13e mois compris"),
   avantagesNetsAnnuelsCDI: montant(1e5, "Avantages nets non imposés du salariat, en euros PAR AN (tickets restaurant, mutuelle, intéressement…)"),
   joursFactures: z.number().int().min(1).max(366).default(200).describe("Jours facturés par an en freelance"),
   primeRisquePourcent: montant(100, "Majoration facultative du TJM en %, pour compenser la protection du salariat (chômage, prévoyance, intercontrats)"),
@@ -66,6 +66,7 @@ export type Situation = z.output<typeof schemaSimuler>;
 
 const euros = (n: number) => Math.round(n);
 
+const ALERTE_CESU = `CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`;
 const AVERTISSEMENT = "Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.";
 const BAREME = { anneeImposition: ANNEE_IMPOSITION, anneeRevenus: ANNEE_REVENUS };
 
@@ -94,7 +95,7 @@ function calculer(s: Situation) {
   const meilleur = principalDe(synthese);
 
   const alertes: string[] = [];
-  if (sim.depasseCesu) alertes.push(`CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`);
+  if (sim.depasseCesu) alertes.push(ALERTE_CESU);
   if (synthese.gagnant?.hypothese) {
     alertes.push(`${nomColonne(synthese.gagnant)} affiche le net le plus élevé, mais repose sur une hypothèse contestée par l'administration : ne pas le présenter comme le meilleur choix.`);
   }
@@ -230,6 +231,7 @@ export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
   const alertes = [
     "À net égal, le freelance n'a ni congés payés ni assurance chômage, et a une protection sociale plus faible : le dire avec le TJM.",
   ];
+  if (saisie.cesu * 12 > PLAFOND_CESU) alertes.push(ALERTE_CESU);
   if (saisie.autresRev > 0) alertes.push("autresRevenusAnnuels ne doit pas contenir le salaire comparé.");
   if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0) {
     alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)}.`);
@@ -242,7 +244,7 @@ export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
     },
     meilleur: meilleur ? vers(meilleur) : null,
     statuts: lignes.map(vers),
-    legendeStatut: { ok: "net égalé", plancher: "le CA minimal que la société peut financer rapporte déjà plus", plafond: "il faudrait dépasser le plafond micro", inatteignable: "aucun CA raisonnable n'y suffit" },
+    legendeStatut: { ok: "net visé égalé avant prime de risque : avec une prime, netAnnuel dépasse la cible", plancher: "le CA minimal que la société peut financer rapporte déjà plus", plafond: "il faudrait dépasser le plafond micro", inatteignable: "aucun CA raisonnable n'y suffit" },
     saisieRetenue: { ...s, parts: saisie.parts, convention: saisie.convention },
     alertes,
     bareme: BAREME,
