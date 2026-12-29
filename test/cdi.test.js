@@ -1,0 +1,108 @@
+import { describe, it, expect } from "vitest";
+import { cotisationsSalarie, netCdi, netCdiPour, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
+import { calcIR, abattementFrais } from "../src/lib/calculs";
+import { PLAFOND_MICRO } from "../src/lib/bareme2027";
+import { simuler, netComparable, motifExclusion } from "../src/lib/simulation";
+
+// Relevés le 29/12/2026 sur https://mon-entreprise.urssaf.fr/simulateurs/salaire-brut-net
+// (non cadre, mutuelle à 0) : [brut annuel, net annuel avant impôt, net imposable mensuel]
+const URSSAF = [
+  [30000, 23748, 2050.23],
+  [40000, 31664, 2733.63],
+  [90000, 71617, 6181.77],
+  [250000, 199854, 17250.57],
+];
+
+const SAISIE = { charges: 7200, loyer: 700, cesu: 100, salaireBrut: 0, autresRev: 0, parts: 1, situation: "seul", tauxPS: 0.186, convention: "loyer" };
+
+describe("netCdi", () => {
+  it.each(URSSAF)("retrouve le simulateur Urssaf pour %i € bruts", (brut, net, imposableMois) => {
+    const r = netCdi(brut, { foyer: 1 });
+    expect(Math.round(r.netAvantIR)).toBe(net);
+    expect(r.netImposable / 12).toBeCloseTo(imposableMois, 1);
+  });
+
+  it("retire le supplément d'impôt dû au salaire et ajoute les avantages", () => {
+    const r = netCdi(40000, { foyer: 1, autresRev: 20000, avantages: 1200 });
+    const imposable = r.netImposable - abattementFrais(r.netImposable);
+    expect(r.ir).toBeCloseTo(calcIR(imposable + 20000, 1) - calcIR(20000, 1), 6);
+    expect(r.net).toBeCloseTo(r.netAvantIR - r.ir + 1200, 6);
+  });
+
+  it("tient compte des revenus étrangers pour le taux", () => {
+    const r = netCdiPour(45000, { ...SAISIE, revEtrangers: 40000 });
+    expect(r.ir).toBeGreaterThan(netCdiPour(45000, SAISIE).ir);
+  });
+
+  it("vaut 0 sans salaire", () => {
+    expect(cotisationsSalarie(0).total).toBe(0);
+    expect(netCdi(0, { foyer: 1 }).net).toBe(0);
+  });
+});
+
+describe("tjmEquivalents", () => {
+  const netDe = (saisie, ca, key) => {
+    const sim = simuler({ ...saisie, ca });
+    const r = key === "sasuIS" ? sim.sasuIS_best : sim[key];
+    return { r, net: netComparable(key, r.disponible, saisie.charges) };
+  };
+
+  it.each([
+    ["défaut", SAISIE, 45000],
+    ["couple, 2 enfants, salaire président", { ...SAISIE, parts: 3, situation: "couple", salaireBrut: 12000, autresRev: 30000 }, 60000],
+    ["revenus étrangers", { ...SAISIE, revEtrangers: 40000 }, 90000],
+  ])("redonne le net du CDI à 1 € près (%s)", (_, saisie, brut) => {
+    const cible = netCdiPour(brut, saisie).net;
+    const { lignes } = tjmEquivalents(saisie, cible, { jours: 200 });
+    expect(lignes.map(l => l.key)).toEqual([...REGIMES]);
+    for (const l of lignes.filter(l => l.statut === "ok")) {
+      const { r, net } = netDe(saisie, l.ca, l.key);
+      expect(Math.abs(net - cible)).toBeLessThanOrEqual(1);
+      expect(motifExclusion(r)).toBeNull();
+      expect(l.tjm).toBeCloseTo(l.ca / 200, 6);
+    }
+    expect(lignes.filter(l => l.statut === "ok").length).toBeGreaterThan(0);
+  });
+
+  it("met en avant le CA le plus bas, jamais l'hypothèse à 0 %", () => {
+    const { lignes, meilleur } = tjmEquivalents(SAISIE, 40000, { jours: 200 });
+    expect(meilleur.hypothese).toBe(false);
+    expect(meilleur.ca).toBe(Math.min(...lignes.filter(l => !l.hypothese && l.ca !== null).map(l => l.ca)));
+    expect(lignes.find(l => l.key === "sasuPS0").ca).toBeLessThan(lignes.find(l => l.key === "sasu").ca);
+  });
+
+  it("signale la micro hors plafond", () => {
+    const { lignes } = tjmEquivalents(SAISIE, 90000, { jours: 200 });
+    expect(lignes.find(l => l.key === "micro")).toMatchObject({ statut: "plafond", ca: null, tjm: null });
+    expect(caPourNet(SAISIE, 90000, "micro")).toBeGreaterThan(PLAFOND_MICRO);
+  });
+
+  it("signale le CA plancher quand le salaire du président dépasse déjà la cible", () => {
+    const saisie = { ...SAISIE, salaireBrut: 60000 };
+    const sasu = tjmEquivalents(saisie, 20000, { jours: 200 }).lignes.find(l => l.key === "sasuIS");
+    expect(sasu.statut).toBe("plancher");
+    expect(sasu.net).toBeGreaterThan(20001);
+    expect(simuler({ ...saisie, ca: sasu.ca }).sasuIS_best.tresorerie).toBeGreaterThanOrEqual(-0.005);
+  });
+
+  it("signale une cible inatteignable", () => {
+    const { lignes, meilleur } = tjmEquivalents(SAISIE, 1e8, { jours: 200 });
+    expect(lignes.every(l => l.statut === "inatteignable")).toBe(true);
+    expect(meilleur).toBeNull();
+  });
+
+  it("applique la prime de risque au CA, plafond micro compris", () => {
+    const sans = tjmEquivalents(SAISIE, 45000, { jours: 200 });
+    const avec = tjmEquivalents(SAISIE, 45000, { jours: 200, prime: 0.5 });
+    const de = (r, key) => r.lignes.find(l => l.key === key);
+    expect(de(avec, "sasu").ca).toBeCloseTo(de(sans, "sasu").ca * 1.5, 6);
+    expect(de(sans, "micro").statut).toBe("ok");
+    expect(de(avec, "micro").statut).toBe("plafond");
+  });
+
+  it("ne donne pas de TJM sans nombre de jours", () => {
+    const { meilleur } = tjmEquivalents(SAISIE, 40000, { jours: 0 });
+    expect(meilleur.tjm).toBeNull();
+    expect(meilleur.ca).toBeGreaterThan(0);
+  });
+});

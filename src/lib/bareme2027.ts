@@ -52,3 +52,19 @@ export const CEHR: Record<"seul" | "couple", [number, number]> = {
 // première tranche (CGI art. 83, 3°), soit × 11 855 / 11 600.
 export const ABATT_FRAIS_MIN = 520;
 export const ABATT_FRAIS_MAX = 14875;
+
+// ── Salarié en CDI (équivalent CDI), cotisations salariales sur les salaires 2026 ──
+// Plafond annuel de la Sécurité sociale 2026 (arrêté du 22/12/2025)
+export const PASS = 48060;
+// Sources : https://www.service-public.gouv.fr/particuliers/vosdroits/F2302 et, pour contrôle,
+// https://mon-entreprise.urssaf.fr/simulateurs/salaire-brut-net
+export const COTIS_SALARIE = {
+  vieillessePlafonnee:   0.069,   // jusqu'à 1 PASS
+  vieillesseDeplafonnee: 0.004,   // tout le salaire
+  complementaireT1:      0.0401,  // Agirc-Arrco 3,15 % + CEG 0,86 %, jusqu'à 1 PASS
+  complementaireT2:      0.0972,  // Agirc-Arrco 8,64 % + CEG 1,08 %, de 1 à 8 PASS
+  cet:                   0.0014,  // jusqu'à 8 PASS, seulement si le salaire dépasse 1 PASS
+  csgDeductible:         0.068,
+  csgNonDeductible:      0.029,   // CSG 2,4 % + CRDS 0,5 %
+  abattementCsg:         0.0175,  // abattement d'assiette CSG/CRDS, jusqu'à 4 PASS
+};
