@@ -1,7 +1,7 @@
 import { useState, useId, useEffect } from "react";
 import { PLAFOND_MICRO } from "../lib/calculs";
 import { fmt } from "../lib/format";
-import { nomColonne } from "../lib/colonnes";
+import { nomColonne, principalDe } from "../lib/colonnes";
 import { motifExclusion } from "../lib/simulation";
 
 export const Tooltip = ({ children, lines }) => {
@@ -112,8 +112,6 @@ export const AlerteTresorerie = ({ colonnes }) => (
 
 // Résumé du meilleur choix : grande carte (collée en haut sur ordinateur) et barre compacte sur mobile.
 // Si le gagnant repose sur une hypothèse à confirmer, c'est le meilleur choix hors hypothèse qui est mis en avant.
-export const principalDe = synthese => (synthese.gagnant?.hypothese ? synthese.gagnantFiable : synthese.gagnant);
-
 // Même libellé que la grande carte : une hypothèse n'est jamais présentée comme un simple « Meilleur choix »
 export const SyntheseMini = ({ synthese, variante }) => {
   const fiable = principalDe(synthese);

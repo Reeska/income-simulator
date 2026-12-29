@@ -22,13 +22,42 @@ Contrôles (exécutés aussi par la CI sur chaque PR et avant chaque déploiemen
 
 ```bash
 npm run lint
-npm run typecheck   # TypeScript sur src/lib
+npm run typecheck   # TypeScript sur src/lib et mcp
 npm test
 npm run build
 ```
 
 Les calculs (`src/lib`) sont en TypeScript ; l'interface (`src/App.jsx`, `src/components`) reste en JSX.
 Les paramètres fiscaux de l'année (barème, plafonds, taux) sont centralisés dans `src/lib/bareme2026.js`, avec leur source.
+
+## Serveur MCP
+
+Le simulateur peut être interrogé par un assistant compatible MCP. Le serveur local (stdio) réutilise `src/lib` et propose trois outils :
+
+- `simuler` : le net de chaque statut pour une situation ;
+- `balayer` : faire varier un paramètre (salaire, CA, loyer…) et repérer quand le meilleur statut change ;
+- `hypotheses` : année du barème, plafonds et limites du modèle.
+
+Brancher Claude Code, après `npm install` (remplacer `<dépôt>` par le chemin absolu) :
+
+```bash
+claude mcp add --scope user income-simulator -- <dépôt>/node_modules/.bin/tsx <dépôt>/mcp/stdio.ts
+```
+
+Pour le chat de Claude Desktop, ajouter dans `claude_desktop_config.json` (chemin de Node donné par `which node`, l'application ne lisant pas le `PATH` du terminal) :
+
+```json
+{
+  "mcpServers": {
+    "income-simulator": {
+      "command": "<chemin de node>",
+      "args": ["<dépôt>/node_modules/tsx/dist/cli.mjs", "<dépôt>/mcp/stdio.ts"]
+    }
+  }
+}
+```
+
+Le serveur tourne sur la machine et n'envoie rien en ligne ; les montants saisis dans la conversation sont en revanche vus par l'assistant.
 
 ## Déploiement
 
