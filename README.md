@@ -22,13 +22,15 @@ Contrôles (exécutés aussi par la CI sur chaque PR et avant chaque déploiemen
 
 ```bash
 npm run lint
-npm run typecheck   # TypeScript sur src/lib et mcp
+npm run typecheck   # TypeScript sur src/lib, mcp et worker
 npm test
 npm run build
 ```
 
 Les calculs (`src/lib`) sont en TypeScript ; l'interface (`src/App.jsx`, `src/components`) reste en JSX.
-Les paramètres fiscaux de l'année (barème, plafonds, taux) sont centralisés dans `src/lib/bareme2026.js`, avec leur source.
+Les paramètres fiscaux de l'année (barème, plafonds, taux) sont centralisés dans `src/lib/bareme2026.ts`, avec leur source.
+
+`npm run dev` sert le site sur `/` avec le Worker (`/mcp`), dans le moteur Cloudflare.
 
 ## Serveur MCP
 
@@ -61,5 +63,13 @@ Le serveur tourne sur la machine et n'envoie rien en ligne ; les montants saisis
 
 ## Déploiement
 
-Chaque push sur `main` déclenche le workflow GitHub Actions qui lance lint et tests, puis publie sur GitHub Pages.
-Réglage à faire une fois : Settings → Pages → Source : **GitHub Actions**.
+Deux cibles, depuis le même code :
+
+- **GitHub Pages** (site seul) : chaque push sur `main` déclenche le workflow GitHub Actions qui lance lint et tests, puis publie. `npm run build` produit cette version, sous `/income-simulator/`. Réglage à faire une fois : Settings → Pages → Source : **GitHub Actions**.
+- **Cloudflare Workers** (site et serveur MCP, sur `tedori.swinv.com`) : à la main, après `npx cf auth login`.
+
+```bash
+npm run deploy:cloudflare
+```
+
+La configuration est dans `cloudflare.config.ts`. Le serveur MCP en ligne (`https://tedori.swinv.com/mcp`) est public et sans authentification : quiconque connaît l'adresse peut l'appeler. Les montants envoyés transitent par Cloudflare ; le Worker ne les enregistre pas et les journaux sont désactivés.

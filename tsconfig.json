@@ -6,10 +6,11 @@
     "lib": ["ES2022", "DOM"],
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "types": ["node"],
     "isolatedModules": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src/lib", "mcp"]
+  "include": ["src/lib", "mcp", "worker", "cloudflare.config.ts"]
 }
