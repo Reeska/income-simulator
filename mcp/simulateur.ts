@@ -2,7 +2,7 @@
 // Aucune règle fiscale ici, et rien qui dépende du transport (stdio aujourd'hui, HTTP ensuite).
 import { z } from "zod";
 import { partsFoyer, PLAFOND_CESU, PLAFOND_MICRO, TAUX_PS_PATRI, TAUX_PS_PRO } from "../src/lib/calculs";
-import { ANNEE_IMPOSITION, ANNEE_REVENUS } from "../src/lib/bareme2026";
+import { ANNEE_IMPOSITION, ANNEE_REVENUS } from "../src/lib/bareme2027";
 import { construireColonnes, synthetiser, nomColonne, principalDe } from "../src/lib/colonnes";
 import type { Colonne } from "../src/lib/colonnes";
 import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";
@@ -21,6 +21,7 @@ const champs = {
   fraisOccupationMensuels: montant(1e6, "Frais réels d'occupation remboursés par la société (mise à disposition gratuite), en euros PAR MOIS"),
   cesuMensuel: montant(1e6, `CESU préfinancés en euros PAR MOIS (exonérés jusqu'à ${PLAFOND_CESU} € par an)`),
   autresRevenusAnnuels: montant(1e8, "Autres revenus imposables du foyer, en euros PAR AN et APRÈS abattement, comme le « revenu net imposable » de l'avis d'impôt. Pour un salaire connu par la fiche de paie, retirer d'abord l'abattement de 10 % : 30 000 € de salaire net imposable donnent 27 000"),
+  revenusEtrangersAnnuels: montant(1e8, "Cas particulier : revenus du foyer imposés à l'étranger et ouvrant droit à un crédit d'impôt égal à l'impôt français (ex. quote-part de bénéfices d'une LLP britannique imposée au Royaume-Uni), en euros PAR AN, avant impôt étranger. Ils relèvent le taux sans être imposés en France. Ne pas y mettre de dividendes, ni les répéter dans autresRevenusAnnuels"),
   situation: z.enum(SITUATIONS).default("seul").describe("seul, couple ou isole (parent isolé)"),
   enfants: z.number().int().min(0).max(10).default(0).describe("Enfants à charge"),
   enfantsAlternes: z.number().int().min(0).max(10).default(0).describe("Parmi les enfants, ceux en résidence alternée"),
@@ -69,7 +70,7 @@ function calculer(s: Situation) {
   const salaireBrut = s.salaireBrutMensuel * 12;
   const sim = simuler({
     ca: s.chiffreAffairesAnnuel, charges, loyer: s.loyerMensuel, frais: s.fraisOccupationMensuels, cesu: s.cesuMensuel,
-    salaireBrut, autresRev: s.autresRevenusAnnuels, parts, situation: s.situation,
+    salaireBrut, autresRev: s.autresRevenusAnnuels, revEtrangers: s.revenusEtrangersAnnuels, parts, situation: s.situation,
     alterneSeule: s.enfants > 0 && s.enfantsAlternes === s.enfants,
     tauxPS: s.tauxPrelevementsSociaux, convention, depassementPonctuel: s.depassementPonctuel,
   });
@@ -86,7 +87,10 @@ function calculer(s: Situation) {
     alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)} : le préciser avec ce résultat.`);
   }
   if (s.autresRevenusAnnuels > 0) {
-    alertes.push("L'impôt sur le revenu affiché est seulement la part due à l'activité : l'impôt sur les autres revenus n'est pas déduit. Ne pas additionner un net et les autres revenus en présentant le total comme un revenu du foyer après impôt.");
+    alertes.push("impotSurLeRevenu, netAnnuel et netMensuel ne retiennent que la part due à l'activité : l'impôt sur les autres revenus n'est pas déduit (impôt total du foyer : impotTotalDuFoyer). Ne pas additionner un net et les autres revenus en présentant le total comme un revenu du foyer après impôt.");
+  }
+  if (s.revenusEtrangersAnnuels > 0) {
+    alertes.push("Revenus étrangers au taux effectif : ils ne sont ni imposés en France ni comptés dans les nets affichés. Cela suppose un crédit d'impôt égal à l'impôt français, à confirmer selon la convention fiscale et la nature du revenu. Prélèvements sociaux sur ces revenus non modélisés.");
   }
   if (!meilleur) {
     alertes.push(
@@ -115,6 +119,7 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
       revenuImposable: euros(c.r.revenuFiscal),
       trancheMarginale: c.r.tmi,
       impotSurLeRevenu: euros(c.r.ir),
+      impotTotalDuFoyer: euros(c.r.irFoyer),
       cotisationsSociales: euros(c.cotisations.total),
       prelevementsSociaux: euros(c.psBnc + (c.r.psFoncier ?? 0)),
       impotSurLesSocietes: c.is ? euros(c.is.total) : 0,

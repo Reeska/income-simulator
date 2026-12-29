@@ -3,20 +3,24 @@
 import {
   TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER,
   ABATT_FRAIS_MIN, ABATT_FRAIS_MAX, PLAFOND_DEMI_PART, PLAFOND_ISOLE, DECOTE_TAUX, DECOTE_SEUL, DECOTE_COUPLE, CEHR,
-} from "./bareme2026";
+} from "./bareme2027";
 export { TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER };
 
 // Le foyer peut être un nombre de parts (situation déduite : couple à partir de 2 parts)
 // ou { parts, situation, alterneSeule } avec situation = "seul" | "couple" | "isole" (parent isolé)
 // et alterneSeule = tous les enfants sont en résidence alternée (majoration case T réduite de moitié).
+// `etranger` : revenus du foyer imposés à l'étranger, ouvrant droit à un crédit d'impôt égal à l'impôt français
+// (méthode du taux effectif, ex. convention France–Royaume-Uni art. 24 § 3 a i). Ils comptent pour le taux
+// sans être imposés en France, et ne font pas partie du revenu imposable passé aux calculs.
 export type Situation = "seul" | "couple" | "isole";
-export type Foyer = number | { parts: number; situation?: Situation; alterneSeule?: boolean };
+export type Foyer = number | { parts: number; situation?: Situation; alterneSeule?: boolean; etranger?: number };
 
-export function foyerDe(f: Foyer): { parts: number; situation: Situation; alterneSeule: boolean } {
+export function foyerDe(f: Foyer): { parts: number; situation: Situation; alterneSeule: boolean; etranger?: number } {
   const parts = typeof f === "number" ? f : f.parts;
   const situation = (typeof f === "object" && f.situation) || (parts >= 2 ? "couple" : "seul");
   const alterneSeule = typeof f === "object" && !!f.alterneSeule;
-  return { parts, situation, alterneSeule };
+  const etranger = (typeof f === "object" && Math.max(0, f.etranger || 0)) || 0;
+  return { parts, situation, alterneSeule, ...(etranger > 0 && { etranger }) };
 }
 
 // Nombre de parts selon la situation et les enfants à charge (CGI art. 194, BOI-IR-LIQ-10-10-10-30) :
@@ -49,12 +53,14 @@ function baremeParts(revenu: number, parts: number) {
   return Math.max(0, impot * parts);
 }
 
-// Détail du calcul : barème par parts, plafonnement du quotient familial, décote, CEHR
+// Détail du calcul : barème par parts, plafonnement du quotient familial, décote, CEHR,
+// puis crédit d'impôt sur la part des revenus étrangers
 export function calcIRDetail(revenuImposable: number, f: Foyer) {
-  const { parts, situation, alterneSeule } = foyerDe(f);
+  const { parts, situation, alterneSeule, etranger = 0 } = foyerDe(f);
   const couple = situation === "couple";
   const partsBase = couple ? 2 : 1;
-  const revenu = Math.max(0, revenuImposable);
+  const imposable = Math.max(0, revenuImposable);
+  const revenu = imposable + etranger; // revenu mondial, qui fixe le taux
 
   const irParts = baremeParts(revenu, parts);
   let brut = irParts, plafonnement = 0;
@@ -71,7 +77,10 @@ export function calcIRDetail(revenuImposable: number, f: Foyer) {
   const decote = Math.min(brut, Math.max(0, (couple ? DECOTE_COUPLE : DECOTE_SEUL) - DECOTE_TAUX * brut));
   const [bas, haut] = couple ? CEHR.couple : CEHR.seul;
   const cehr = Math.max(0, Math.min(revenu, haut) - bas) * 0.03 + Math.max(0, revenu - haut) * 0.04;
-  return { irParts, plafonnement, brut, decote, cehr, total: brut - decote + cehr };
+  const mondial = brut - decote + cehr;
+  // Impôt français correspondant aux revenus étrangers : mondial × étranger / revenu mondial
+  const credit = etranger > 0 ? mondial * etranger / revenu : 0;
+  return { irParts, plafonnement, brut, decote, cehr, credit, total: mondial - credit };
 }
 
 export function calcIR(revenuImposable: number, f: Foyer): number {
@@ -85,8 +94,8 @@ export function irActivite(revenuFiscal: number, autresRev: number, parts: Foyer
   return { irFoyer, irSansActivite, ir: irFoyer - irSansActivite };
 }
 export function getTMI(revenuFiscal: number, f: Foyer): number {
-  const { parts } = foyerDe(f);
-  return TRANCHES.slice().reverse().find(t => revenuFiscal / parts > t.min)?.taux ?? 0;
+  const { parts, etranger = 0 } = foyerDe(f);
+  return TRANCHES.slice().reverse().find(t => (revenuFiscal + etranger) / parts > t.min)?.taux ?? 0;
 }
 
 // ── SASU à l'IR — assimilé salarié ────────────────────────────────────────
@@ -245,7 +254,7 @@ export function calcSasuIS_bareme(ca: number, charges: number, loyer: number, ex
 
 // ── CESU préfinancés ──────────────────────────────────────────────────────
 // Charge déductible pour la société, exonérée IR + cotisations pour le bénéficiaire
-// Plafond d'exonération : voir bareme2026.js
+// Plafond d'exonération : voir bareme2027.ts
 
 // ── Micro-foncier ─────────────────────────────────────────────────────────
 // Abattement 30% si revenus fonciers annuels ≤ 15 000 € (à apprécier sur l'ensemble des revenus fonciers du foyer)

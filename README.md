@@ -2,12 +2,12 @@
 
 Simulateur de revenu net pour freelance : compare **SASU à l'IR**, **EURL à l'IR**, **micro-entreprise BNC** et **SASU à l'IS** (PFU ou barème progressif, le plus avantageux est choisi automatiquement).
 
-Simulation indicative (barème IR 2026 sur revenus 2025, prélèvements sociaux LFSS 2026). Consulte un expert-comptable pour ta situation réelle.
+Simulation indicative (barème IR 2027 sur revenus 2026, loi de finances adoptée en attente de promulgation, prélèvements sociaux LFSS 2026). Consulte un expert-comptable pour ta situation réelle.
 
 ## Ce que l'on peut simuler
 
 - **Activité** : TJM × jours ou CA annuel ; pour la micro au-delà du plafond, une case « dépassement ponctuel » la garde au classement (le régime n'est perdu qu'après deux années consécutives au-dessus).
-- **Foyer** : seul, en couple ou parent isolé, enfants en résidence exclusive ou alternée (parts, case T et plafonnement du quotient familial ajustés), parts modifiables à la main, autres revenus imposables.
+- **Foyer** : seul, en couple ou parent isolé, enfants en résidence exclusive ou alternée (parts, case T et plafonnement du quotient familial ajustés), parts modifiables à la main, autres revenus imposables, et en cas particulier des revenus étrangers comptés au taux effectif.
 - **Société** (saisies au mois) : charges d'exploitation récurrentes, salaire brut du président, convention de mise à disposition du bureau à domicile (aucune, gratuite avec frais réels remboursés, ou avec loyer), CESU préfinancés.
 - **Prélèvements sociaux en SASU IR** (case 5HY) : 9,7 % ou 18,6 %, avec un scénario de référence à 0 %, contesté par l'administration (réponse ministérielle du 02/06/2026).
 
@@ -28,7 +28,7 @@ npm run build
 ```
 
 Les calculs (`src/lib`) sont en TypeScript ; l'interface (`src/App.jsx`, `src/components`) reste en JSX.
-Les paramètres fiscaux de l'année (barème, plafonds, taux) sont centralisés dans `src/lib/bareme2026.ts`, avec leur source.
+Les paramètres fiscaux de l'année (barème, plafonds, taux) sont centralisés dans `src/lib/bareme2027.ts`, avec leur source.
 
 `npm run dev` sert le site sur `/` avec le Worker (`/mcp`), dans le moteur Cloudflare.
 
