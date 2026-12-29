@@ -318,7 +318,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
 .navigation a:hover { color: var(--ink); }
 .navigation a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
 .nav-court { display: none; }
-@media (max-width: 640px) { .nav-long { display: none; } .nav-court { display: inline; } }
+@media (max-width: 640px) { .navigation { gap: 1rem; } .nav-long { display: none; } .nav-court { display: inline; } }
 .mcp { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 1.25rem; font-size: 0.86rem; color: var(--ink-2); line-height: 1.55; }
 .page-mcp { max-width: 760px; margin: 0 auto; padding: 2rem 1rem; }
 .mcp h2 { font-family: var(--font-display); font-size: 1.05rem; color: var(--ink); margin-bottom: 0.4rem; }
