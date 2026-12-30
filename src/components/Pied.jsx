@@ -42,7 +42,7 @@ export default function Pied() {
         ))}
       </div>
       <div className="pied-signature">
-        <p>Fait par <a href="https://github.com/Reeska">Reeska</a> · <a href="https://x.com/ReeskaFR">@ReeskaFR</a></p>
+        <p>Fait par <a href="https://x.com/ReeskaFR">@ReeskaFR</a></p>
         <a className="pied-github" href={DEPOT} aria-label="Code sur GitHub" title="Code sur GitHub">
           <svg viewBox="0 0 16 16" width="22" height="22" fill="currentColor" aria-hidden="true"><path d={LOGO_GITHUB} /></svg>
         </a>
