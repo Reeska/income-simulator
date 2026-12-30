@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import worker from "../worker/index";
 
-const URL_MCP = "https://tedori.swinv.com/mcp";
+const URL_MCP = "https://tedori.reeska.dev/mcp";
 const viaWorker = async (url: string | URL, init?: RequestInit) => worker.fetch(new Request(url, init));
 
 describe("Worker", () => {
@@ -27,6 +27,6 @@ describe("Worker", () => {
   });
 
   it("répond 404 ailleurs", async () => {
-    expect((await viaWorker("https://tedori.swinv.com/inconnu")).status).toBe(404);
+    expect((await viaWorker("https://tedori.reeska.dev/inconnu")).status).toBe(404);
   });
 });

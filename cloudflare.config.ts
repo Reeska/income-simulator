@@ -9,7 +9,7 @@ export default defineConfig({
     compatibilityDate: "2026-12-01",
     // /mcp va au Worker, tout le reste aux fichiers du site
     assets: { runWorkerFirst: ["/mcp"] },
-    domains: ["tedori.swinv.com"],
+    domains: ["tedori.reeska.dev"],
     workersDev: false,
     previewUrls: false,
     // Pas de journaux : ils pourraient contenir les montants saisis

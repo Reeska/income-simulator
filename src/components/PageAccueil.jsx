@@ -7,7 +7,7 @@ import { fmt } from "../lib/format";
 import Entete, { Icone, ICONES_PAGES } from "./Entete.jsx";
 import Pied from "./Pied.jsx";
 
-const URL_MCP = "tedori.swinv.com/mcp";
+const URL_MCP = "tedori.reeska.dev/mcp";
 const fleche = <Icone><path d="M5 12h14M13 6l6 6-6 6" /></Icone>;
 const coche = <Icone><path d="m5 12 5 5 9-10" /></Icone>;
 
