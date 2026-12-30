@@ -3,6 +3,8 @@
 export const THEMES = ["clair", "sombre"] as const;
 export type Theme = (typeof THEMES)[number];
 export const CLE_THEME = "tedori-theme";
+// Couleur de la barre du navigateur : le fond (--bg) de chaque thème
+export const COULEURS_NAVIGATEUR: Record<Theme, string> = { clair: "#f3f5f9", sombre: "#0c111d" };
 
 const estTheme = (v: unknown): v is Theme => THEMES.includes(v as Theme);
 
@@ -19,5 +21,6 @@ export function themeAffiche(doc: Document = document): Theme {
 
 export function appliquerTheme(t: Theme, doc: Document = document, store?: Pick<Storage, "setItem">): void {
   doc.documentElement.dataset.theme = t;
+  doc.querySelector?.('meta[name="theme-color"]')?.setAttribute("content", COULEURS_NAVIGATEUR[t]);
   try { (store ?? localStorage).setItem(CLE_THEME, t); } catch { /* stockage indisponible : le choix vaut pour la page */ }
 }

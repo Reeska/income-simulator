@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { exempleTjm, exempleSalaire, EXEMPLE_TJM, EXEMPLE_SALAIRE } from "../src/lib/exemples";
 import { PAGES, redirectionAncienLien } from "../src/lib/navigation";
-import { themeInitial, themeSuivant, appliquerTheme, CLE_THEME } from "../src/lib/theme";
+import { themeInitial, themeSuivant, appliquerTheme, CLE_THEME, COULEURS_NAVIGATEUR } from "../src/lib/theme";
 import { lienSimulateur, chargerParams, SANS_EXEMPLE } from "../src/lib/storage";
 import { outilSimuler, outilTjmEquivalent, schemaSimuler, schemaTjmEquivalent } from "../mcp/simulateur";
 
@@ -83,5 +83,17 @@ describe("thème", () => {
     appliquerTheme("sombre", doc, { setItem: (k, v) => enregistre.set(k, v) });
     expect(doc.documentElement.dataset.theme).toBe("sombre");
     expect(enregistre.get(CLE_THEME)).toBe("sombre");
+  });
+
+  it("accorde la couleur du navigateur au thème choisi", () => {
+    let couleur = "";
+    const doc = {
+      documentElement: { dataset: {} },
+      querySelector: () => ({ setAttribute: (_: string, v: string) => { couleur = v; } }),
+    } as unknown as Document;
+    appliquerTheme("sombre", doc, { setItem: () => {} });
+    expect(couleur).toBe(COULEURS_NAVIGATEUR.sombre);
+    appliquerTheme("clair", doc, { setItem: () => {} });
+    expect(couleur).toBe(COULEURS_NAVIGATEUR.clair);
   });
 });
