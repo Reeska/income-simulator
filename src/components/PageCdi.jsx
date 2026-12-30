@@ -1,12 +1,12 @@
 // Page « Équivalent CDI » : le parcours inverse du simulateur, d'un salaire vers un TJM.
 // Ses réglages lui sont propres : saisir un TJM dans le simulateur ne change rien ici, et inversement.
 import { useMemo, useState } from "react";
-import { avantagesAnnuels, joursTravailles } from "../lib/cdi";
-import { JOURS_OUVRES, JOURS_CONGES, TITRES_PAR_AN, MUTUELLE_FREELANCE } from "../lib/bareme2027";
+import { avantagesAnnuels, joursFacturables } from "../lib/cdi";
+import { JOURS_OUVRES, JOURS_CONGES, JOURS_NON_FACTURES, TITRES_PAR_AN, MUTUELLE_FREELANCE } from "../lib/bareme2027";
 import { partsFoyer, PLAFOND_CESU, TAUX_PS_PATRI, TAUX_PS_PRO } from "../lib/calculs";
 import { fmt, pctFr } from "../lib/format";
 import { HYPOTHESES } from "../lib/hypotheses";
-import { chargerParams, ecrire, envoyerAuSimulateur, stockageSalaire, SANS_EXEMPLE } from "../lib/storage";
+import { chargerParams, ecrire, lienSimulateur, stockageSalaire, SANS_EXEMPLE } from "../lib/storage";
 import { CardHead, Field } from "./ui.jsx";
 import Entete from "./Entete.jsx";
 import ChoixFoyer from "./ChoixFoyer.jsx";
@@ -25,8 +25,8 @@ export default function PageCdi() {
     for (const [cle, v] of Object.entries({ situation, enfants, alternes, parts })) ecrire(cle, v, STORE);
   };
 
-  // Tant que rien n'est saisi, on facture autant de jours qu'on en travaille aujourd'hui
-  const joursCalcules = joursTravailles({ rtt: p.cdiRtt, congesSup: p.cdiConges });
+  // Tant que rien n'est saisi, les jours facturés se déduisent du temps de travail actuel
+  const joursCalcules = joursFacturables({ rtt: p.cdiRtt, congesSup: p.cdiConges });
   const jours = p.cdiJours < 0 ? joursCalcules : p.cdiJours;
 
   const saisie = useMemo(() => ({
@@ -66,7 +66,7 @@ export default function PageCdi() {
                 </div>
               )}
               <Field label="Intéressement et participation" hint="Ce qu'il vous en reste après impôt" value={p.cdiInteressement} suffix="€ / an" placeholder="ex. 1500" onChange={maj("cdiInteressement")} />
-              <Field label="Autres avantages" hint="Comité d'entreprise, transport, véhicule… en montant net" value={p.cdiAvantages} suffix="€ / an" onChange={maj("cdiAvantages")} />
+              <Field label="Autres avantages" hint="Comité d'entreprise, transport, véhicule… en montant net" value={p.cdiAutresAvantages} suffix="€ / an" onChange={maj("cdiAutresAvantages")} />
             </div>
           </section>
 
@@ -82,7 +82,7 @@ export default function PageCdi() {
             <CardHead icone="societe" numero={3} titre="En freelance" id="h-freelance">Votre future activité</CardHead>
             <div className="card-body">
               <Field label="Jours facturés par an" value={jours} prefix="#" suffix="j / an" placeholder="ex. 200" onChange={maj("cdiJours")}
-                hint={`Comme aujourd'hui : ${JOURS_OUVRES} jours ouvrés − ${JOURS_CONGES} de congés − vos RTT et congés en plus = ${joursCalcules}. Comptez moins pour la maladie, la prospection et les intercontrats`} />
+                hint={`${JOURS_OUVRES} jours ouvrés − ${JOURS_CONGES} de congés − vos RTT et congés en plus − ${JOURS_NON_FACTURES} de maladie, prospection et intercontrats = ${joursCalcules}`} />
               {p.cdiJours >= 0 && p.cdiJours !== joursCalcules && (
                 <button type="button" className="lien cdi-intro" onClick={() => maj("cdiJours")(-1)}>Revenir à {joursCalcules} jours</button>
               )}
@@ -126,7 +126,7 @@ export default function PageCdi() {
         </aside>
 
         <div className="results">
-          <EquivalentCdi saisie={saisie} jours={jours} onSimuler={tjm => envoyerAuSimulateur(p, tjm, jours)} brut={p.cdiBrut} avantages={avantagesAnnuels({ titreValeur: p.cdiTitreValeur, titrePart: p.cdiTitrePart, mutuelleMois: p.cdiMutuelle, interessement: p.cdiInteressement, autres: p.cdiAvantages })} horsMutuelle={avantagesAnnuels({ titreValeur: p.cdiTitreValeur, titrePart: p.cdiTitrePart, interessement: p.cdiInteressement, autres: p.cdiAvantages })} prime={p.cdiPrime} />
+          <EquivalentCdi saisie={saisie} jours={jours} lien={tjm => lienSimulateur(p, tjm, jours)} brut={p.cdiBrut} avantages={avantagesAnnuels({ titreValeur: p.cdiTitreValeur, titrePart: p.cdiTitrePart, mutuelleMois: p.cdiMutuelle, interessement: p.cdiInteressement, autres: p.cdiAutresAvantages })} horsMutuelle={avantagesAnnuels({ titreValeur: p.cdiTitreValeur, titrePart: p.cdiTitrePart, interessement: p.cdiInteressement, autres: p.cdiAutresAvantages })} prime={p.cdiPrime} />
           <details className="hypotheses">
             <summary>Hypothèses et limites du simulateur</summary>
             <ul>

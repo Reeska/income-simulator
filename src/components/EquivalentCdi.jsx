@@ -8,7 +8,7 @@ import { HYPOTHESE_PS0 } from "./ui.jsx";
 
 const MOTIFS_TJM = { plafond: `Hors plafond micro (${fmt(PLAFOND_MICRO)})`, inatteignable: "Cible inatteignable" };
 
-export default function EquivalentCdi({ saisie, jours, onSimuler, brut, avantages, horsMutuelle, prime }) {
+export default function EquivalentCdi({ saisie, jours, lien, brut, avantages, horsMutuelle, prime }) {
   const cdi = useMemo(() => netCdiPour(brut, saisie, avantages), [brut, avantages, saisie]);
   const equivalent = useMemo(
     () => (brut > 0 ? tjmEquivalents(saisie, cdi.net, { jours, prime: prime / 100 }) : null),
@@ -65,7 +65,7 @@ export default function EquivalentCdi({ saisie, jours, onSimuler, brut, avantage
                       <>
                         <td className="cdi-tjm">
                           {l.tjm === null ? "—" : (
-                            <a href="./" onClick={() => onSimuler(Math.ceil(l.tjm))} aria-label={`Simuler ${tjmAffiche(l.tjm)} par jour (ligne ${l.nom})`}>
+                            <a href={lien(Math.ceil(l.tjm))} aria-label={`Simuler ${tjmAffiche(l.tjm)} par jour (ligne ${l.nom})`}>
                               {tjmAffiche(l.tjm)} <span aria-hidden="true">›</span>
                             </a>
                           )}

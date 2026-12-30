@@ -1,5 +1,5 @@
 import { partsFoyer } from "./calculs";
-import { JOURS_OUVRES, JOURS_CONGES, MUTUELLE_FREELANCE } from "./bareme2027";
+import { JOURS_OUVRES, JOURS_CONGES, JOURS_NON_FACTURES, MUTUELLE_FREELANCE } from "./bareme2027";
 import { CONVENTIONS } from "./simulation";
 import type { Convention } from "./simulation";
 
@@ -16,7 +16,7 @@ type Stockage = Pick<Storage, "getItem" | "setItem"> | null;
 const REGLES: Record<string, readonly [number, number] | readonly string[]> = {
   tjm: [0, 100000], jours: [0, 366], ca: [0, 1e8], charges: [0, 1e8], chargesMois: [0, 1e7], salMois: [0, 1e7], loyer: [0, 1e6],
   sal: [0, 1e8], autres: [0, 1e8], etrangers: [0, 1e8], cesu: [0, 1e6], frais: [0, 1e6], parts: [1, 10], enfants: [0, 10], alternes: [0, 10], tauxPS: [0, 0.3],
-  cdiRtt: [0, 100], cdiConges: [0, 100], cdiJours: [0, 366], cdiBrut: [0, 1e6], cdiAvantages: [0, 1e5], cdiPrime: [0, 100], cdiTitreValeur: [0, 50], cdiTitrePart: [0.5, 0.6], cdiMutuelle: [0, 2000], cdiInteressement: [0, 1e5],
+  cdiRtt: [0, 100], cdiConges: [0, 100], cdiJours: [0, 366], cdiBrut: [0, 1e6], cdiAutresAvantages: [0, 1e5], cdiPrime: [0, 100], cdiTitreValeur: [0, 50], cdiTitrePart: [0.5, 0.6], cdiMutuelle: [0, 2000], cdiInteressement: [0, 1e5],
   situation: SITUATIONS, convention: CONVENTIONS, depassementPonctuel: ["oui", "non"],
 };
 
@@ -51,25 +51,42 @@ export function stockageSalaire(base: Stockage = stockage()): Stockage {
   return { getItem: k => base.getItem(cle(k)), setItem: (k, v) => base.setItem(cle(k), v) };
 }
 
-// Ouvre une ligne du tableau dans le simulateur : toute la saisie y est écrite, zéros compris,
-// pour qu'aucune valeur d'exemple ou ancienne saisie ne fausse la comparaison
-export function envoyerAuSimulateur(
+// Lien qui ouvre une ligne du tableau dans le simulateur. La saisie voyage dans le fragment (jamais envoyé
+// au serveur), zéros compris, pour qu'aucune valeur d'exemple ou ancienne saisie ne fausse la comparaison
+const CLES_DU_LIEN = [
+  "tjm", "jours", "ca", "chargesMois", "loyer", "frais", "cesu", "salMois", "autres", "etrangers",
+  "situation", "enfants", "alternes", "parts", "convention", "tauxPS", "depassementPonctuel",
+] as const;
+const ORIGINE = "salaire";
+
+export function lienSimulateur(
   p: Pick<ReturnType<typeof chargerParams>, "chargesMois" | "loyer" | "frais" | "cesu" | "salaireMois" | "autresRev" | "revEtrangers" | "situation" | "enfants" | "alternes" | "parts" | "convention" | "tauxPS">,
-  tjm: number, jours: number, store: Stockage = stockage(),
-): void {
-  const valeurs = {
+  tjm: number, jours: number,
+): string {
+  const valeurs: Record<(typeof CLES_DU_LIEN)[number], number | string> = {
     tjm, jours, ca: tjm * jours, chargesMois: p.chargesMois, loyer: p.loyer, frais: p.frais, cesu: p.cesu,
     salMois: p.salaireMois, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
     enfants: p.enfants, alternes: p.alternes, parts: p.parts, convention: p.convention, tauxPS: p.tauxPS,
     depassementPonctuel: "non",
   };
-  for (const [cle, v] of Object.entries(valeurs)) ecrire(cle, v, store);
+  return `./#${new URLSearchParams([["depuis", ORIGINE], ...CLES_DU_LIEN.map(c => [c, String(valeurs[c])])])}`;
+}
+
+// À l'ouverture du simulateur : enregistre la saisie portée par le lien. Les valeurs sont validées à la lecture
+export function reprendreDuLien(fragment: string, store: Stockage = stockage()): boolean {
+  const recu = new URLSearchParams(fragment.replace(/^#/, ""));
+  if (recu.get("depuis") !== ORIGINE) return false;
+  for (const cle of CLES_DU_LIEN) {
+    const v = recu.get(cle);
+    if (v !== null) ecrire(cle, v, store);
+  }
+  return true;
 }
 
 // Valeurs d'exemple du simulateur tant que rien n'est saisi
 const EXEMPLE = { tjm: 530, jours: 200, ca: 95400, charges: 7200, loyer: 700, cesu: 100 };
-// La page « Équivalent CDI » ne préremplit aucun montant ; seuls les jours partent d'un salarié sans RTT
-export const SANS_EXEMPLE: typeof EXEMPLE = { tjm: 0, jours: JOURS_OUVRES - JOURS_CONGES, ca: 0, charges: 0, loyer: 0, cesu: 0 };
+// La page « Équivalent CDI » ne préremplit aucun montant ; seuls les jours partent d'une valeur usuelle en freelance
+export const SANS_EXEMPLE: typeof EXEMPLE = { tjm: 0, jours: JOURS_OUVRES - JOURS_CONGES - JOURS_NON_FACTURES, ca: 0, charges: 0, loyer: 0, cesu: 0 };
 
 export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMPLE = EXEMPLE) {
   const situation = lire("situation", "seul", store) as SituationStockee;
@@ -90,7 +107,8 @@ export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMP
     salaireMois: lire("salMois", Math.round(lire("sal", 0, store) / 12 * 100) / 100, store),
     // Équivalent CDI : brut et avantages à l'année, prime de risque en %
     cdiBrut:       lire("cdiBrut", 0, store),
-    cdiAvantages:  lire("cdiAvantages", 0, store),
+    // Nouvelle clé : l'ancienne (« cdiAvantages ») pouvait contenir la mutuelle et les titres, désormais comptés à part
+    cdiAutresAvantages: lire("cdiAutresAvantages", 0, store),
     cdiPrime:      lire("cdiPrime", 0, store),
     cdiRtt:           lire("cdiRtt", 0, store),           // jours par an
     cdiConges:        lire("cdiConges", 0, store),        // au-delà de 5 semaines

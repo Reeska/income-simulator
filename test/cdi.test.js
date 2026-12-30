@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { cotisationsSalarie, netCdi, netCdiPour, avantagesAnnuels, joursTravailles, detailFreelance, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
+import { cotisationsSalarie, netCdi, netCdiPour, avantagesAnnuels, joursTravailles, joursFacturables, detailFreelance, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
 import { calcIR, abattementFrais } from "../src/lib/calculs";
-import { chargerParams, ecrire, stockageSalaire, envoyerAuSimulateur, SANS_EXEMPLE } from "../src/lib/storage";
+import { chargerParams, ecrire, stockageSalaire, lienSimulateur, reprendreDuLien, SANS_EXEMPLE } from "../src/lib/storage";
 import { PLAFOND_MICRO } from "../src/lib/bareme2027";
 import { simuler, netComparable, motifExclusion } from "../src/lib/simulation";
 
@@ -111,7 +111,7 @@ describe("tjmEquivalents", () => {
 describe("page Équivalent CDI", () => {
   const vide = { getItem: () => null, setItem: () => {} };
   it("ne préremplit que les jours facturés et la mutuelle du freelance", () => {
-    expect(chargerParams(vide, SANS_EXEMPLE)).toMatchObject({ tjm: 0, jours: 227, chargesMois: 0, loyer: 0, cesu: 0, frais: 0, salaireMois: 0, cdiBrut: 0 });
+    expect(chargerParams(vide, SANS_EXEMPLE)).toMatchObject({ tjm: 0, jours: 200, chargesMois: 0, loyer: 0, cesu: 0, frais: 0, salaireMois: 0, cdiBrut: 0 });
     expect(chargerParams(vide)).toMatchObject({ tjm: 530, jours: 200, chargesMois: 600, loyer: 700, cesu: 100 });
     expect(chargerParams(undefined, SANS_EXEMPLE).cdiMutuelle).toBe(80);
     expect(chargerParams({ getItem: k => (k.endsWith("cdiMutuelle") ? "0" : null) }, SANS_EXEMPLE).cdiMutuelle).toBe(0);
@@ -160,6 +160,21 @@ describe("joursTravailles", () => {
   });
 });
 
+describe("joursFacturables", () => {
+  it("part de 200 jours, réduits par les RTT et les congés supplémentaires", () => {
+    expect(joursFacturables()).toBe(200);
+    expect(joursFacturables({ rtt: 9, congesSup: 2 })).toBe(189);
+    expect(joursFacturables({ rtt: 400 })).toBe(0);
+  });
+});
+
+describe("ancien total « Avantages »", () => {
+  it("n'est pas repris, pour ne pas compter la mutuelle deux fois", () => {
+    const ancien = { getItem: k => (k === "income-simulator:cdiAvantages" ? "2500" : null) };
+    expect(chargerParams(ancien, SANS_EXEMPLE).cdiAutresAvantages).toBe(0);
+  });
+});
+
 describe("réglages de la page salaire", () => {
   it("sont séparés de ceux du simulateur", () => {
     const donnees = new Map();
@@ -178,12 +193,25 @@ describe("réglages de la page salaire", () => {
   });
 });
 
-describe("envoyerAuSimulateur", () => {
-  it("reprend la saisie, zéros compris, à la place des valeurs d'exemple", () => {
+describe("lien vers le simulateur", () => {
+  const memoire = () => {
     const donnees = new Map();
-    const base = { getItem: k => donnees.get(k) ?? null, setItem: (k, v) => donnees.set(k, v) };
+    return { getItem: k => donnees.get(k) ?? null, setItem: (k, v) => donnees.set(k, v) };
+  };
+
+  it("reprend la saisie, zéros compris, à la place des valeurs d'exemple", () => {
+    const base = memoire();
     const saisie = chargerParams(stockageSalaire(base), SANS_EXEMPLE);
-    envoyerAuSimulateur(saisie, 287, 218, base);
+    const lien = lienSimulateur(saisie, 287, 218);
+    expect(chargerParams(base).tjm).toBe(530); // rien n'est écrit avant l'ouverture du lien
+    expect(reprendreDuLien(lien.slice(lien.indexOf("#")), base)).toBe(true);
     expect(chargerParams(base)).toMatchObject({ tjm: 287, jours: 218, ca: 287 * 218, chargesMois: 0, loyer: 0, cesu: 0 });
+  });
+
+  it("ignore un autre fragment d'adresse", () => {
+    const base = memoire();
+    expect(reprendreDuLien("#h-detail", base)).toBe(false);
+    expect(reprendreDuLien("#tjm=1", base)).toBe(false);
+    expect(chargerParams(base).tjm).toBe(530);
   });
 });

@@ -57,6 +57,8 @@ export const ABATT_FRAIS_MAX = 14875;
 // Jours ouvrés 2026 (261 du lundi au vendredi − 9 fériés tombant en semaine) et 5 semaines de congés payés
 export const JOURS_OUVRES  = 252;
 export const JOURS_CONGES  = 25;
+// Jours travaillés qu'un freelance ne facture pas (maladie, prospection, intercontrats) : 200 jours facturés sans RTT
+export const JOURS_NON_FACTURES = 27;
 
 // Titres-restaurant : un par jour travaillé, soit environ 18 par mois sur 11 mois ; l'employeur en paie 50 à 60 %
 export const TITRES_PAR_AN = 18 * 11;
