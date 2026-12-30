@@ -4,6 +4,7 @@ import { netCdiPour, tjmEquivalents } from "../lib/cdi";
 import DetailCalcul from "./DetailCalcul.jsx";
 import { PLAFOND_MICRO } from "../lib/calculs";
 import { fmt } from "../lib/format";
+import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "../lib/bareme2027";
 import { HYPOTHESE_PS0 } from "./ui.jsx";
 
 const MOTIFS_TJM = { plafond: `Hors plafond micro (${fmt(PLAFOND_MICRO)})`, inatteignable: "Cible inatteignable" };
@@ -28,7 +29,7 @@ export default function EquivalentCdi({ saisie, jours, lien, brut, avantages, ho
     <section className="panel cdi" aria-labelledby="h-cdi" aria-live="polite">
       <div className="panel-head">
         <h2 id="h-cdi">TJM équivalent</h2>
-        <p>À net égal après impôt, par statut</p>
+        <p>À net égal après impôt, par statut · barème {ANNEE_IMPOSITION} (revenus {ANNEE_REVENUS})</p>
       </div>
       {!equivalent ? (
         <p className="hint">Saisissez un salaire brut pour obtenir le TJM équivalent.</p>

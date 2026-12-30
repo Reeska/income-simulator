@@ -53,7 +53,7 @@ export default function Entete({ page, bandeau }) {
         </div>
       </header>
       {/* Les trois modes, en gélule sous l'en-tête, alignée sur le contenu de la page */}
-      <div className={`modes-rangee${page === "accueil" ? " modes-rangee-accueil" : ""}`}>
+      <div className="modes-rangee">
         <nav className="modes" aria-label="Modes">
           {PAGES.map(p => (
             <a key={p.id} href={p.href} aria-current={p.id === page ? "page" : undefined}>

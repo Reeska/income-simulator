@@ -77,7 +77,6 @@ a { color: var(--accent); }
 .brand-name { font-family: var(--font-display); font-weight: 700; font-size: 1.5rem; letter-spacing: -0.02em; }
 .brand-tagline { font-size: 0.8rem; color: var(--muted); }
 .modes-rangee { max-width: 1320px; margin: 0 auto; padding: 1.25rem 2rem 0; display: flex; }
-.modes-rangee-accueil { max-width: 1240px; }
 .modes {
   display: flex; gap: 4px; padding: 5px; border-radius: 999px;
   background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(15, 26, 46, 0.08);
@@ -416,7 +415,8 @@ button.lien { background: none; border: 0; padding: 0; font: inherit; font-size:
 .disclaimer { font-size: 0.78rem; color: var(--muted); line-height: 1.7; }
 .disclaimer strong { color: var(--ink-2); }
 .mcp { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 1.25rem; font-size: 0.86rem; color: var(--ink-2); line-height: 1.55; }
-.page-mcp { max-width: 760px; margin: 0 auto; padding: 2rem 1rem; }
+.page-mcp { max-width: 1320px; margin: 0 auto; padding: 2rem; }
+.page-mcp > * { max-width: 760px; }
 .mcp h2 { font-family: var(--font-display); font-size: 1.05rem; color: var(--ink); margin-bottom: 0.4rem; }
 .mcp h3 { font-size: 0.82rem; color: var(--ink); margin: 0.9rem 0 0.3rem; }
 .mcp-exemple { margin-top: 0.6rem; padding-left: 0.8rem; border-left: 3px solid var(--accent); font-style: italic; }
@@ -495,7 +495,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 
 /* ── Page d'accueil ── */
 .accueil-hero {
-  max-width: 1240px; margin: 0 auto; padding: 4rem 2rem 9rem;
+  max-width: 1320px; margin: 0 auto; padding: 4rem 2rem 9rem;
   display: flex; flex-wrap: wrap; gap: 4.5rem; align-items: center;
 }
 .accueil-hero-texte { flex: 1 1 500px; display: flex; flex-direction: column; gap: 1.9rem; }
@@ -538,7 +538,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 .accueil-exemple figcaption { margin-top: 0.75rem; font-size: 0.75rem; color: var(--muted); }
 
 .accueil-modes { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.accueil-section { max-width: 1240px; margin: 0 auto; padding: 5.5rem 2rem 6rem; }
+.accueil-section { max-width: 1320px; margin: 0 auto; padding: 5.5rem 2rem 6rem; }
 .accueil-section h2 { font-family: var(--font-display); font-weight: 600; font-size: 2.1rem; line-height: 1.15; letter-spacing: -0.015em; }
 .accueil-section-intro { margin-top: 0.4rem; font-size: 1.05rem; color: var(--ink-2); }
 .mode-cartes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-top: 3rem; }
@@ -566,7 +566,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 .accueil-statuts strong { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; color: var(--ink); }
 
 .pied { border-top: 1px solid var(--border); background: var(--surface); margin-bottom: -4rem; }
-.pied-inner { max-width: 1240px; margin: 0 auto; padding: 3rem 2rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1.25rem; font-size: 0.88rem; color: var(--muted); }
+.pied-inner { max-width: 1320px; margin: 0 auto; padding: 3rem 2rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1.25rem; font-size: 0.88rem; color: var(--muted); }
 .pied strong { font-family: var(--font-display); color: var(--ink); }
 
 @media (max-width: 900px) {
@@ -587,4 +587,9 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
   .accueil-section h2 { font-size: 1.6rem; }
   .accueil-statuts { grid-template-columns: minmax(0, 1fr); }
   .pied-inner { padding: 2rem 1.25rem; }
+}
+
+/* L'accueil reprend la marge latérale de l'en-tête à toutes les largeurs */
+@media (max-width: 959px) {
+  .accueil-hero, .accueil-section, .pied-inner, .page-mcp { padding-left: 1rem; padding-right: 1rem; }
 }
