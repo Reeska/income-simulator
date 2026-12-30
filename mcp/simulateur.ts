@@ -9,7 +9,8 @@ import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";
 import type { Convention } from "../src/lib/simulation";
 import { SITUATIONS } from "../src/lib/storage";
 import { HYPOTHESES } from "../src/lib/hypotheses";
-import { netCdiPour, tjmEquivalents } from "../src/lib/cdi";
+import { netCdiPour, tjmEquivalents, avantagesAnnuels, joursFacturables } from "../src/lib/cdi";
+import { MUTUELLE_FREELANCE, TITRES_PAR_AN } from "../src/lib/bareme2027";
 import { pctFr } from "../src/lib/format";
 
 const montant = (max: number, description: string) => z.number().min(0).max(max).default(0).describe(description);
@@ -57,8 +58,14 @@ export const schemaBalayer = z.strictObject({
 export const schemaTjmEquivalent = z.strictObject(champs).omit({ chiffreAffairesAnnuel: true, depassementPonctuel: true }).extend({
   autresRevenusAnnuels: champs.autresRevenusAnnuels.describe("Autres revenus imposables du foyer, en euros PAR AN et après abattement, SANS le salaire comparé (ex. salaire du conjoint)"),
   salaireBrutAnnuelCDI: z.number().positive().max(1e6).describe("Salaire brut à égaler (CDI, CDD…), en euros PAR AN, primes et 13e mois compris"),
-  avantagesNetsAnnuelsCDI: montant(1e5, "Avantages nets non imposés du salariat, en euros PAR AN (tickets restaurant, mutuelle, intéressement…)"),
-  joursFactures: z.number().int().min(1).max(366).default(200).describe("Jours facturés par an en freelance"),
+  titreRestaurantValeur: montant(50, "Valeur faciale d'un titre-restaurant en euros (PAR TITRE, pas la part employeur ni un total)"),
+  titreRestaurantPartEmployeurPourcent: z.number().min(0).max(100).default(50).describe(`Part du titre payée par l'employeur, en % (sur la fiche de paie, souvent 50 à 60). ${TITRES_PAR_AN} titres comptés par an`),
+  interessementAnnuel: montant(1e5, "Intéressement et participation, en euros PAR AN, ce qu'il en reste après impôt"),
+  avantagesNetsAnnuelsCDI: montant(1e5, "AUTRES avantages nets du salariat, en euros PAR AN (comité d'entreprise, transport, véhicule…). Ne pas y répéter titres-restaurant, intéressement ni mutuelle"),
+  mutuelleFreelanceMensuelle: z.number().min(0).max(2000).optional().describe(`Mutuelle santé que la personne paiera en freelance, en euros PAR MOIS (${MUTUELLE_FREELANCE} si omis, 0 si aucune). Ce n'est pas la ligne de la fiche de paie actuelle. Ne pas la compter aussi dans chargesMensuelles`),
+  joursRTT: z.number().min(0).max(100).default(0).describe("Jours de RTT PAR AN du poste actuel"),
+  joursCongesSupplementaires: z.number().min(0).max(100).default(0).describe("Congés du poste actuel au-delà des 5 semaines légales, en jours PAR AN"),
+  joursFactures: z.number().int().min(1).max(366).optional().describe("Jours facturés par an en freelance. Si omis : 200 moins les RTT et congés supplémentaires"),
   primeRisquePourcent: montant(100, "Majoration facultative du TJM en %, pour compenser la protection du salariat (chômage, prévoyance, intercontrats)"),
 });
 
@@ -220,8 +227,15 @@ export function outilBalayer({ parametre, de, a, points, ...base }: z.output<typ
 
 export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
   const saisie = saisieDe(s);
-  const cdi = netCdiPour(s.salaireBrutAnnuelCDI, saisie, s.avantagesNetsAnnuelsCDI);
-  const { lignes, meilleur } = tjmEquivalents(saisie, cdi.net, { jours: s.joursFactures, prime: s.primeRisquePourcent / 100 });
+  const mutuelle = s.mutuelleFreelanceMensuelle ?? MUTUELLE_FREELANCE;
+  const jours = s.joursFactures ?? Math.round(joursFacturables({ rtt: s.joursRTT, congesSup: s.joursCongesSupplementaires }));
+  if (jours < 1) throw new Error("Aucun jour facturé : vérifier joursRTT et joursCongesSupplementaires, ou donner joursFactures.");
+  const avantages = avantagesAnnuels({
+    titreValeur: s.titreRestaurantValeur, titrePart: s.titreRestaurantPartEmployeurPourcent / 100,
+    mutuelleMois: mutuelle, interessement: s.interessementAnnuel, autres: s.avantagesNetsAnnuelsCDI,
+  });
+  const cdi = netCdiPour(s.salaireBrutAnnuelCDI, saisie, avantages);
+  const { lignes, meilleur } = tjmEquivalents(saisie, cdi.net, { jours, prime: s.primeRisquePourcent / 100 });
   const vers = (l: (typeof lignes)[number]) => ({
     id: l.key, nom: l.nom, hypothese: l.hypothese, statut: l.statut,
     tjm: l.tjm === null ? null : Math.ceil(l.tjm),
@@ -231,6 +245,9 @@ export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
   const alertes = [
     "À net égal, le freelance n'a ni congés payés ni assurance chômage, et a une protection sociale plus faible : le dire avec le TJM.",
   ];
+  if (s.mutuelleFreelanceMensuelle === undefined) alertes.push(`Mutuelle freelance supposée à ${MUTUELLE_FREELANCE} € par mois : la faire confirmer.`);
+  if (s.joursFactures === undefined) alertes.push(`${jours} jours facturés supposés (maladie, prospection et intercontrats déduits) : à confirmer.`);
+  if (saisie.charges === 0) alertes.push("Aucune charge professionnelle comptée (comptable, assurance, matériel) : le TJM est un minimum.");
   if (saisie.cesu * 12 > PLAFOND_CESU) alertes.push(ALERTE_CESU);
   if (saisie.autresRev > 0) alertes.push("autresRevenusAnnuels ne doit pas contenir le salaire comparé.");
   if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0) {
@@ -240,12 +257,12 @@ export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
   return {
     cdi: {
       brutAnnuel: euros(cdi.brut), cotisationsSalariales: euros(cdi.cotisations.total), netAvantImpot: euros(cdi.netAvantIR),
-      impotDuAuSalaire: euros(cdi.ir), avantages: euros(cdi.avantages), netAEgaler: euros(cdi.net),
+      impotDuAuSalaire: euros(cdi.ir), avantagesEtMutuelle: euros(cdi.avantages), netAEgaler: euros(cdi.net),
     },
     meilleur: meilleur ? vers(meilleur) : null,
     statuts: lignes.map(vers),
     legendeStatut: { ok: "net visé égalé avant prime de risque : avec une prime, netAnnuel dépasse la cible", plancher: "le CA minimal que la société peut financer rapporte déjà plus", plafond: "il faudrait dépasser le plafond micro", inatteignable: "aucun CA raisonnable n'y suffit" },
-    saisieRetenue: { ...s, parts: saisie.parts, convention: saisie.convention },
+    saisieRetenue: { ...s, joursFactures: jours, mutuelleFreelanceMensuelle: mutuelle, parts: saisie.parts, convention: saisie.convention },
     alertes,
     bareme: BAREME,
     avertissement: AVERTISSEMENT,

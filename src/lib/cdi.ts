@@ -1,10 +1,15 @@
 // Équivalent CDI : le net d'un salarié, puis le chiffre d'affaires freelance qui donne le même net.
-import { PASS, COTIS_SALARIE, PLAFOND_MICRO } from "./bareme2027";
+import { PASS, COTIS_SALARIE, PLAFOND_MICRO, TITRES_PAR_AN, JOURS_OUVRES, JOURS_CONGES, JOURS_NON_FACTURES } from "./bareme2027";
 import { abattementFrais, irActivite } from "./calculs";
 import type { Foyer } from "./calculs";
 import { construireColonnes, nomColonne } from "./colonnes";
+import type { Colonne } from "./colonnes";
+import { fmt } from "./format";
 import { simuler, netComparable } from "./simulation";
 import type { Saisie } from "./simulation";
+
+// Taux à deux décimales utiles : 0,0401 → « 4,01 % »
+const pctFr2 = (n: number) => `${Number((n * 100).toFixed(3)).toString().replace(".", ",")} %`;
 
 // Cotisations d'un salarié non cadre, à temps plein toute l'année, hors mutuelle et prévoyance d'entreprise
 export function cotisationsSalarie(brut: number) {
@@ -12,14 +17,23 @@ export function cotisationsSalarie(brut: number) {
   const t = COTIS_SALARIE;
   const tranche1 = Math.min(b, PASS);
   const tranche2 = Math.max(0, Math.min(b, 8 * PASS) - PASS);
-  const retraite = tranche1 * (t.vieillessePlafonnee + t.complementaireT1)
-    + b * t.vieillesseDeplafonnee
-    + tranche2 * t.complementaireT2
-    + (b > PASS ? Math.min(b, 8 * PASS) * t.cet : 0);
   const assietteCsg = b - Math.min(b, 4 * PASS) * t.abattementCsg;
+  const lignesRetraite = [
+    { label: `Retraite de base plafonnée ${pctFr2(t.vieillessePlafonnee)} jusqu'à ${fmt(PASS)}`, montant: tranche1 * t.vieillessePlafonnee },
+    { label: `Retraite de base ${pctFr2(t.vieillesseDeplafonnee)} sur tout le salaire`, montant: b * t.vieillesseDeplafonnee },
+    { label: `Retraite complémentaire ${pctFr2(t.complementaireT1)} jusqu'à ${fmt(PASS)}`, montant: tranche1 * t.complementaireT1 },
+    { label: `Retraite complémentaire ${pctFr2(t.complementaireT2)} au-delà`, montant: tranche2 * t.complementaireT2 },
+    { label: `Contribution d'équilibre technique ${pctFr2(t.cet)}`, montant: b > PASS ? Math.min(b, 8 * PASS) * t.cet : 0 },
+  ];
+  const retraite = lignesRetraite.reduce((somme, l) => somme + l.montant, 0);
   const csgDeductible = assietteCsg * t.csgDeductible;
   const csgNonDeductible = assietteCsg * t.csgNonDeductible;
-  return { retraite, csgDeductible, csgNonDeductible, total: retraite + csgDeductible + csgNonDeductible };
+  const lignes = [
+    ...lignesRetraite,
+    { label: `CSG déductible ${pctFr2(t.csgDeductible)} de ${fmt(assietteCsg)}`, montant: csgDeductible },
+    { label: `CSG et CRDS non déductibles ${pctFr2(t.csgNonDeductible)}`, montant: csgNonDeductible },
+  ].filter(l => l.montant > 0);
+  return { retraite, csgDeductible, csgNonDeductible, total: retraite + csgDeductible + csgNonDeductible, lignes };
 }
 
 interface FoyerCdi {
@@ -56,11 +70,28 @@ export interface Equivalent {
   ca: number | null;       // CA annuel à facturer, prime comprise
   net: number | null;      // net comparable à ce CA
   tjm: number | null;      // null aussi quand le nombre de jours n'est pas renseigné
+  colonne: Colonne | null; // détail du calcul au CA trouvé
 }
 
 export type SaisieEquivalent = Omit<Saisie, "ca" | "depassementPonctuel">;
 
 const CA_MAX = 1e7;
+
+// Jours travaillés du poste actuel
+export function joursTravailles({ rtt = 0, congesSup = 0 } = {}) {
+  return Math.max(0, JOURS_OUVRES - JOURS_CONGES - Math.max(0, rtt || 0) - Math.max(0, congesSup || 0));
+}
+
+// Valeur de départ des jours facturés en freelance : les RTT et congés du poste actuel la réduisent
+export function joursFacturables(temps: { rtt?: number; congesSup?: number } = {}) {
+  return Math.max(0, joursTravailles(temps) - JOURS_NON_FACTURES);
+}
+
+// Avantages d'un poste salarié, à l'année. Seule la part des titres-restaurant payée par l'employeur est perdue
+export function avantagesAnnuels({ titreValeur = 0, titrePart = 0.5, mutuelleMois = 0, interessement = 0, autres = 0 }) {
+  const positif = (v: number) => Math.max(0, v || 0);
+  return positif(titreValeur) * positif(titrePart) * TITRES_PAR_AN + positif(mutuelleMois) * 12 + positif(interessement) + positif(autres);
+}
 
 // Net du CDI pour le même foyer que la saisie freelance, revenus étrangers au taux effectif compris
 export function netCdiPour(brut: number, saisie: SaisieEquivalent, avantages = 0) {
@@ -105,9 +136,23 @@ export function tjmEquivalents(saisie: SaisieEquivalent, cible: number, { jours,
       : key === "micro" && ca > PLAFOND_MICRO ? "plafond"
         : resultat(saisie, egal!, key).net - cible > 1 ? "plancher" : "ok";
     const vide = statut === "plafond" || statut === "inatteignable";
-    return { ...base, statut, ca: vide ? null : ca, net: vide ? null : net, tjm: vide || jours <= 0 ? null : ca! / jours };
+    return { ...base, statut, colonne: vide ? null : colonne, ca: vide ? null : ca, net: vide ? null : net, tjm: vide || jours <= 0 ? null : ca! / jours };
   });
   // Le régime le plus avantageux demande le moins de CA ; un scénario d'hypothèse n'est jamais retenu
   const meilleur = lignes.filter(l => !l.hypothese && l.ca !== null).sort((a, b) => a.ca! - b.ca!)[0] ?? null;
   return { lignes, meilleur };
+}
+
+// Du CA au net, poste par poste : la somme des retraits redonne exactement le net comparable
+export function detailFreelance(c: Colonne, ca: number, charges: number) {
+  const retraits = [
+    { label: "Charges d'exploitation", montant: charges },
+    { label: "Cotisations sociales", montant: c.cotisations.total },
+    { label: "Prélèvements sociaux sur le bénéfice", montant: c.psBnc },
+    { label: "Impôt sur les sociétés", montant: c.is?.total ?? 0 },
+    { label: c.dividendes?.libelle ?? "Dividendes", montant: c.dividendes?.total ?? 0 },
+    { label: "Impôt sur le revenu", montant: c.r.ir },
+    { label: "Prélèvements sociaux sur le loyer", montant: c.r.psFoncier ?? 0 },
+  ];
+  return { ca, retraits: retraits.filter(l => l.montant > 0.5), net: c.comparable };
 }

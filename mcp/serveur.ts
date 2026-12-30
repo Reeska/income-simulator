@@ -28,7 +28,7 @@ export function creerServeur(): McpServer {
 
   serveur.registerTool("tjm_equivalent", {
     title: "TJM équivalent à un salaire",
-    description: "À partir d'un salaire brut annuel (CDI, CDD…), le TJM freelance qui donne le même net après impôt dans chaque statut. Le salarié est calculé pour un non-cadre. Attention aux unités : certains montants sont annuels, d'autres mensuels.",
+    description: "À partir d'un salaire brut annuel (CDI, CDD…), le TJM freelance qui donne le même net après impôt dans chaque statut. Le salarié est calculé pour un non-cadre. Depuis une fiche de paie : prendre le cumul brut annuel (décembre), la valeur et la part employeur des titres-restaurant, les RTT ; demander ce qui manque. Attention aux unités : certains montants sont annuels, d'autres mensuels.",
     inputSchema: schemaTjmEquivalent,
     annotations: LECTURE_SEULE,
   }, async saisie => reponse(outilTjmEquivalent(saisie)));
