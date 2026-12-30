@@ -11,6 +11,7 @@ import { CardHead, Field } from "./ui.jsx";
 import Entete from "./Entete.jsx";
 import ChoixFoyer from "./ChoixFoyer.jsx";
 import EquivalentCdi from "./EquivalentCdi.jsx";
+import Pied from "./Pied.jsx";
 
 const STORE = stockageSalaire();
 
@@ -140,6 +141,7 @@ export default function PageCdi() {
           </details>
         </div>
       </main>
+      <Pied />
     </div>
   );
 }

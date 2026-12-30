@@ -16,6 +16,7 @@ import {
 import { lignesDetail } from "./components/lignes.js";
 import Entete from "./components/Entete.jsx";
 import ChoixFoyer from "./components/ChoixFoyer.jsx";
+import Pied from "./components/Pied.jsx";
 
 export default function Simulator() {
   const [init] = useState(chargerParams);
@@ -384,6 +385,7 @@ export default function Simulator() {
           </details>
           </div>
         </main>
+        <Pied />
       </div>
     </>
   );

@@ -5,6 +5,7 @@ import { PLAFOND_MICRO } from "../lib/calculs";
 import { exempleTjm, exempleSalaire } from "../lib/exemples";
 import { fmt } from "../lib/format";
 import Entete, { Icone, ICONES_PAGES } from "./Entete.jsx";
+import Pied from "./Pied.jsx";
 
 const URL_MCP = "tedori.swinv.com/mcp";
 const fleche = <Icone><path d="M5 12h14M13 6l6 6-6 6" /></Icone>;
@@ -111,15 +112,7 @@ export default function PageAccueil() {
           </ul>
         </section>
       </main>
-      <footer className="pied">
-        <div className="pied-inner">
-          <div>
-            <p><strong>Tedori</strong> · <span lang="ja">手取り</span> : en japonais, ce qui reste en main une fois tout payé.</p>
-            <p>Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.</p>
-          </div>
-          <a href="https://github.com/Reeska/income-simulator">Code sur GitHub</a>
-        </div>
-      </footer>
+      <Pied />
     </div>
   );
 }

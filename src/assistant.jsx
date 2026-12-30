@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import "./App.css";
 import Entete from "./components/Entete.jsx";
 import { SectionMcp } from "./components/SectionMcp";
+import Pied from "./components/Pied.jsx";
 
 createRoot(document.getElementById("root")).render(
   <div className="app">
@@ -13,5 +14,6 @@ createRoot(document.getElementById("root")).render(
     <main className="page-mcp">
       <SectionMcp />
     </main>
+    <Pied />
   </div>
 );
