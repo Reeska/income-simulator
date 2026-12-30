@@ -1,7 +1,6 @@
-// En-tête commun : le nom Tedori, les trois modes, le barème et le choix du thème.
+// En-tête commun : le nom Tedori, les trois modes et le choix du thème.
 // Sur les pages de mode, un bandeau dit où l'on est et propose l'autre parcours.
 import { useState } from "react";
-import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "../lib/bareme2027";
 import { PAGES } from "../lib/navigation";
 import { appliquerTheme, themeAffiche, themeSuivant } from "../lib/theme";
 
@@ -57,7 +56,6 @@ export default function Entete({ page, bandeau }) {
             ))}
           </nav>
           <div className="topbar-actions">
-            <span className="badge"><span className="badge-long">Barème </span>{ANNEE_IMPOSITION} · revenus {ANNEE_REVENUS}</span>
             <BoutonTheme />
           </div>
         </div>
