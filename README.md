@@ -1,4 +1,6 @@
-# Income Simulator
+# Tedori
+
+[tedori.swinv.com](https://tedori.swinv.com/) · *手取り, « ce qui reste en main » en japonais.*
 
 Simulateur de revenu net pour freelance : compare **SASU à l'IR**, **EURL à l'IR**, **micro-entreprise BNC** et **SASU à l'IS** (PFU ou barème progressif, le plus avantageux est choisi automatiquement).
 
@@ -9,6 +11,8 @@ Simulation indicative (barème IR 2027 sur revenus 2026, loi de finances adopté
 - **Activité** : TJM × jours ou CA annuel ; pour la micro au-delà du plafond, une case « dépassement ponctuel » la garde au classement (le régime n'est perdu qu'après deux années consécutives au-dessus).
 - **Foyer** : seul, en couple ou parent isolé, enfants en résidence exclusive ou alternée (parts, case T et plafonnement du quotient familial ajustés), parts modifiables à la main, autres revenus imposables, et en cas particulier des revenus étrangers comptés au taux effectif.
 - **Société** (saisies au mois) : charges d'exploitation récurrentes, salaire brut du président, convention de mise à disposition du bureau à domicile (aucune, gratuite avec frais réels remboursés, ou avec loyer), CESU préfinancés.
+- **Accueil** (`index.html`) : les trois façons de commencer, avec des exemples calculés au barème en vigueur. Le simulateur est sur `simulateur.html` ; un ancien lien arrivé à la racine y est redirigé.
+- **Thème clair ou sombre** : celui du système par défaut, puis le choix fait dans l'en-tête, mémorisé dans le navigateur.
 - **Équivalent salaire** (page `equivalent-cdi.html`) : à partir d'un salaire brut annuel (et, facultatifs : RTT, congés en plus, titres-restaurant, intéressement, autres avantages, mutuelle payée en freelance), le TJM qui donne le même net dans chaque statut, pour un nombre de jours facturés et avec une prime de risque facultative.
 - **Prélèvements sociaux en SASU IR** (case 5HY) : 9,7 % ou 18,6 %, avec un scénario de référence à 0 %, contesté par l'administration (réponse ministérielle du 02/06/2026).
 
@@ -73,3 +77,7 @@ Chaque push sur `main` déclenche le workflow GitHub Actions (`.github/workflows
 Pour déployer sur Cloudflare à la main : `npx cf auth login`, puis `npm run deploy:cloudflare`.
 
 Le serveur MCP en ligne (`https://tedori.swinv.com/mcp`) est public et sans authentification : quiconque connaît l'adresse peut l'appeler. Les montants envoyés transitent par Cloudflare ; le Worker ne les enregistre pas et les journaux sont désactivés.
+
+## Licence
+
+[MIT](LICENSE).
