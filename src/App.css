@@ -576,6 +576,13 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 .pied { border-top: 1px solid var(--border); background: var(--surface); margin-top: auto; }
 .pied-inner { max-width: 1320px; margin: 0 auto; padding: 3rem 2rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1.25rem; font-size: 0.88rem; color: var(--muted); }
 .pied strong { font-family: var(--font-display); color: var(--ink); }
+.pied-inner { align-items: flex-start; gap: 2rem 4rem; }
+.pied-presentation { flex: 1 1 320px; display: flex; flex-direction: column; gap: 0.35rem; }
+.pied-colonne h2 { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 0.6rem; }
+.pied-colonne ul { list-style: none; display: flex; flex-direction: column; gap: 0.15rem; }
+.pied-colonne a { display: inline-block; padding: 0.2rem 0; text-decoration: none; }
+.pied-colonne a:hover, .pied-signature a:hover { text-decoration: underline; }
+.pied-signature { max-width: 1320px; margin: 0 auto; padding: 0 2rem 1.75rem; font-size: 0.82rem; color: var(--muted); }
 
 @media (max-width: 900px) {
   .mode-cartes { grid-template-columns: minmax(0, 1fr); }
@@ -599,7 +606,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 
 /* L'accueil reprend la marge latérale de l'en-tête à toutes les largeurs */
 @media (max-width: 959px) {
-  .accueil-hero, .accueil-section, .pied-inner, .page-mcp { padding-left: 1rem; padding-right: 1rem; }
+  .accueil-hero, .accueil-section, .pied-inner, .pied-signature, .page-mcp { padding-left: 1rem; padding-right: 1rem; }
 }
 
 /* De l'air entre le contenu et le pied de page */
