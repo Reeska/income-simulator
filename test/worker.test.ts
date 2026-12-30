@@ -4,14 +4,12 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import worker from "../worker/index";
 
 const URL_MCP = "https://tedori.reeska.dev/mcp";
-// Ancienne adresse, encore configurée chez les assistants déjà branchés
-const ANCIENNE_URL_MCP = "https://tedori.swinv.com/mcp";
 const viaWorker = async (url: string | URL, init?: RequestInit) => worker.fetch(new Request(url, init));
 
 describe("Worker", () => {
-  it.each([URL_MCP, ANCIENNE_URL_MCP])("sert les outils MCP sur %s", async url => {
+  it("sert les outils MCP sur /mcp", async () => {
     const client = new Client({ name: "test", version: "1.0.0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(url), { fetch: viaWorker }));
+    await client.connect(new StreamableHTTPClientTransport(new URL(URL_MCP), { fetch: viaWorker }));
     const { tools } = await client.listTools();
     expect(tools.map(t => t.name).sort()).toEqual(["balayer", "hypotheses", "simuler", "tjm_equivalent"]);
     const r = await client.callTool({ name: "simuler", arguments: { chiffreAffairesAnnuel: 60000 } });

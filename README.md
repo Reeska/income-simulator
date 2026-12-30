@@ -71,9 +71,7 @@ Le serveur tourne sur la machine et n'envoie rien en ligne ; les montants saisis
 
 Chaque push sur `main` déclenche le workflow GitHub Actions (`.github/workflows/deploy.yml`) : lint, typage, tests et build, puis publication du site et du serveur MCP sur Cloudflare Workers (`cf deploy`, configuré par `cloudflare.config.ts`), à l'adresse `tedori.reeska.dev`.
 
-Réglage à faire une fois : les secrets `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` dans Settings → Secrets and variables → Actions. Le jeton doit avoir accès aux zones `reeska.dev` et `swinv.com`.
-
-L'ancienne adresse `tedori.swinv.com` est servie par le même Worker, pour les assistants déjà branchés sur son `/mcp`.
+Réglage à faire une fois : les secrets `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` dans Settings → Secrets and variables → Actions. Le jeton doit avoir accès à la zone `reeska.dev`.
 
 Pour déployer sur Cloudflare à la main : `npx cf auth login`, puis `npm run deploy:cloudflare`.
 
