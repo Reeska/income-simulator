@@ -69,7 +69,7 @@ export function lienSimulateur(
     enfants: p.enfants, alternes: p.alternes, parts: p.parts, convention: p.convention, tauxPS: p.tauxPS,
     depassementPonctuel: "non",
   };
-  return `./#${new URLSearchParams([["depuis", ORIGINE], ...CLES_DU_LIEN.map(c => [c, String(valeurs[c])])])}`;
+  return `simulateur.html#${new URLSearchParams([["depuis", ORIGINE], ...CLES_DU_LIEN.map(c => [c, String(valeurs[c])])])}`;
 }
 
 // À l'ouverture du simulateur : enregistre la saisie portée par le lien. Les valeurs sont validées à la lecture

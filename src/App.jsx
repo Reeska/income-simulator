@@ -86,7 +86,12 @@ export default function Simulator() {
     <>
 
       <div className="app">
-        <Entete page="simulateur" sousTitre="SASU IR · EURL IR · Micro BNC · SASU IS, comparés sur votre situation" />
+        <Entete page="simulateur" bandeau={{
+          surtitre: "Simulateur · depuis un TJM",
+          titre: "Quel statut vous laisse le plus\u202f?",
+          description: "Votre TJM et votre situation, puis votre net dans les quatre statuts et le meilleur choix.",
+          lien: { href: "equivalent-cdi.html", texte: "Vous êtes salarié\u202f? Trouvez le TJM équivalent" },
+        }} />
         <SyntheseMini synthese={synthese} variante="mobile" />
 
         <main className="layout">

@@ -41,7 +41,12 @@ export default function PageCdi() {
 
   return (
     <div className="app">
-      <Entete page="cdi" sousTitre="Quel TJM pour remplacer votre salaire ? CDI, CDD… à net égal" />
+      <Entete page="cdi" bandeau={{
+        surtitre: "Depuis un salaire",
+        titre: "Quel TJM pour remplacer votre salaire\u202f?",
+        description: "CDI, CDD… : le TJM qui vous laisse le même net après impôt, avantages compris.",
+        lien: { href: "simulateur.html", texte: "Vous connaissez votre TJM\u202f? Comparez les statuts" },
+      }} />
 
       <main className="layout">
         <aside className="side" aria-label="Vos paramètres">
