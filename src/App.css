@@ -62,7 +62,7 @@ a { color: var(--accent); }
 /* ── En-tête : nom, modes, barème et thème ── */
 .topbar { background: var(--surface); border-bottom: 1px solid var(--border); }
 .topbar-inner {
-  max-width: 1320px; margin: 0 auto; padding: 0.85rem 2rem;
+  max-width: 1320px; margin: 0 auto; padding: 0.7rem 2rem;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
 }
 .brand { display: flex; align-items: center; gap: 0.75rem; color: var(--ink); text-decoration: none; }
@@ -73,13 +73,18 @@ a { color: var(--accent); }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-name { font-family: var(--font-display); font-weight: 700; font-size: 1.5rem; letter-spacing: -0.02em; }
 .brand-tagline { font-size: 0.8rem; color: var(--muted); }
-.modes { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); }
+.modes-rangee { max-width: 1320px; margin: 0 auto; padding: 1.25rem 2rem 0; display: flex; }
+.modes-rangee-accueil { max-width: 1240px; }
+.modes {
+  display: flex; gap: 4px; padding: 5px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(15, 26, 46, 0.08);
+}
 .modes a {
-  display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 40px; padding: 0 0.9rem;
-  border-radius: 9px; font-size: 0.875rem; font-weight: 500; color: var(--ink-2); text-decoration: none; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 40px; padding: 0 1.1rem;
+  border-radius: 999px; font-size: 0.875rem; font-weight: 500; color: var(--ink-2); text-decoration: none; white-space: nowrap;
 }
 .modes a:hover { background: var(--fill); color: var(--ink); }
-.modes a[aria-current="page"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(15, 26, 46, 0.14); }
+.modes a[aria-current="page"] { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font-weight: 600; }
 .nav-court { display: none; }
 .topbar-actions { display: flex; align-items: center; gap: 0.6rem; }
 .theme-toggle {
@@ -90,7 +95,7 @@ a { color: var(--accent); }
 
 /* Bandeau de page : où l'on est, et l'autre parcours */
 .bandeau {
-  max-width: 1320px; margin: 0 auto; padding: 2rem 2rem 0;
+  max-width: 1320px; margin: 0 auto; padding: 1.75rem 2rem 0;
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 2rem;
 }
 .bandeau-surtitre, .surtitre { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
@@ -99,15 +104,12 @@ a { color: var(--accent); }
 .bandeau-lien { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; font-weight: 600; text-decoration: none; }
 .bandeau-lien:hover { text-decoration: underline; }
 
-/* Sous 1100 px, nom, modes et actions ne tiennent plus sur une ligne : les modes prennent leur rangée */
-@media (max-width: 1099px) {
-  .brand { order: 1; }
-  .topbar-actions { order: 2; }
-  .modes { order: 3; flex-basis: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
+/* Sur tablette et mobile, la gélule prend toute la largeur, en trois parts égales */
 @media (max-width: 959px) {
   .topbar-inner { padding: 0.75rem 1rem; gap: 0.75rem; }
-  .modes a { padding: 0 0.4rem; font-size: 0.82rem; }
+  .modes-rangee { padding: 0.9rem 1rem 0; }
+  .modes { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .modes a { padding: 0 0.4rem; font-size: 0.85rem; }
   .bandeau { padding: 1.25rem 1rem 0; }
   .bandeau h1 { font-size: 1.6rem; }
 }
@@ -490,7 +492,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 
 /* ── Page d'accueil ── */
 .accueil-hero {
-  max-width: 1240px; margin: 0 auto; padding: 10rem 2rem 9.5rem;
+  max-width: 1240px; margin: 0 auto; padding: 4rem 2rem 9rem;
   display: flex; flex-wrap: wrap; gap: 4.5rem; align-items: center;
 }
 .accueil-hero-texte { flex: 1 1 500px; display: flex; flex-direction: column; gap: 1.9rem; }
@@ -568,7 +570,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
   .mode-cartes { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  .accueil-hero { padding: 4.5rem 1.25rem 4rem; gap: 2.5rem; }
+  .accueil-hero { padding: 2.5rem 1.25rem 4rem; gap: 2.5rem; }
   .accueil-actions .bouton { flex: 1 1 100%; }
   .accueil-exemple { padding: 1.25rem; }
   .accueil-exemple-net { font-size: 2.6rem; }

@@ -1,4 +1,4 @@
-// En-tête commun : le nom Tedori, les trois modes et le choix du thème.
+// En-tête commun : le nom Tedori et le choix du thème, puis les trois modes en gélule juste en dessous.
 // Sur les pages de mode, un bandeau dit où l'on est et propose l'autre parcours.
 import { useState } from "react";
 import { PAGES } from "../lib/navigation";
@@ -47,19 +47,22 @@ export default function Entete({ page, bandeau }) {
               <span className="brand-tagline">Le net du freelance<span className="tagline-suite">, statut par statut</span></span>
             </span>
           </a>
-          <nav className="modes" aria-label="Modes">
-            {PAGES.map(p => (
-              <a key={p.id} href={p.href} aria-current={p.id === page ? "page" : undefined}>
-                <Icone>{ICONES_PAGES[p.id]}</Icone>
-                <span className="nav-long">{p.titre}</span><span className="nav-court">{p.court}</span>
-              </a>
-            ))}
-          </nav>
           <div className="topbar-actions">
             <BoutonTheme />
           </div>
         </div>
       </header>
+      {/* Les trois modes, en gélule sous l'en-tête, alignée sur le contenu de la page */}
+      <div className={`modes-rangee${page === "accueil" ? " modes-rangee-accueil" : ""}`}>
+        <nav className="modes" aria-label="Modes">
+          {PAGES.map(p => (
+            <a key={p.id} href={p.href} aria-current={p.id === page ? "page" : undefined}>
+              <Icone>{ICONES_PAGES[p.id]}</Icone>
+              <span className="nav-long">{p.titre}</span><span className="nav-court">{p.court}</span>
+            </a>
+          ))}
+        </nav>
+      </div>
       {bandeau && (
         <div className="bandeau">
           <div>
