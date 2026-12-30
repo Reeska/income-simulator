@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { cotisationsSalarie, netCdi, netCdiPour, avantagesAnnuels, joursTravailles, detailFreelance, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
 import { calcIR, abattementFrais } from "../src/lib/calculs";
-import { chargerParams, ecrire, stockageSalaire, lienSimulateur, reprendreDuLien, SANS_EXEMPLE } from "../src/lib/storage";
+import { chargerParams, ecrire, stockageSalaire, lienSimulateur, reprendreDuLien, SANS_EXEMPLE, effacerSaisies } from "../src/lib/storage";
 import { PLAFOND_MICRO } from "../src/lib/bareme2027";
 import { simuler, netComparable, motifExclusion } from "../src/lib/simulation";
 
@@ -205,5 +205,22 @@ describe("lien vers le simulateur", () => {
     expect(reprendreDuLien("#h-detail", base)).toBe(false);
     expect(reprendreDuLien("#tjm=1", base)).toBe(false);
     expect(chargerParams(base).tjm).toBe(530);
+  });
+});
+
+describe("réinitialisation des saisies", () => {
+  const stockage = () => {
+    const d = new Map([["income-simulator:tjm", "600"], ["income-simulator:sal", "1000"], ["income-simulator:cdiBrut", "45000"], ["income-simulator:cdi.loyer", "500"], ["tedori-theme", "sombre"]]);
+    return { d, get length() { return d.size; }, key: i => [...d.keys()][i] ?? null, removeItem: k => d.delete(k) };
+  };
+
+  it("n'efface que le mode demandé et garde le thème", () => {
+    const simulateur = stockage();
+    effacerSaisies("simulateur", simulateur);
+    expect([...simulateur.d.keys()]).toEqual(["income-simulator:cdiBrut", "income-simulator:cdi.loyer", "tedori-theme"]);
+
+    const salaire = stockage();
+    effacerSaisies("salaire", salaire);
+    expect([...salaire.d.keys()]).toEqual(["income-simulator:tjm", "income-simulator:sal", "tedori-theme"]);
   });
 });

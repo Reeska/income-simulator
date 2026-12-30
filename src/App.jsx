@@ -17,6 +17,7 @@ import { lignesDetail } from "./components/lignes.js";
 import Entete from "./components/Entete.jsx";
 import ChoixFoyer from "./components/ChoixFoyer.jsx";
 import Pied from "./components/Pied.jsx";
+import Reinitialiser from "./components/Reinitialiser.jsx";
 
 export default function Simulator() {
   const [init] = useState(chargerParams);
@@ -264,6 +265,7 @@ export default function Simulator() {
               </div>
               </div>
             </section>
+            <Reinitialiser mode="simulateur" />
           </aside>
 
           {/* ── Résultats ── */}

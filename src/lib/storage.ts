@@ -127,3 +127,13 @@ export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMP
     tauxPS:      lire("tauxPS", 0.186, store),
   };
 }
+
+// Efface du navigateur les saisies d'un mode, sans toucher à celles de l'autre ni au choix du thème.
+// Les clés de la page salaire commencent toutes par « cdi » ; les autres sont celles du simulateur.
+export function effacerSaisies(mode: "simulateur" | "salaire", base: Pick<Storage, "length" | "key" | "removeItem"> | null = globalThis.localStorage ?? null): void {
+  if (!base) return;
+  const cles = Array.from({ length: base.length }, (_, i) => base.key(i));
+  for (const cle of cles) {
+    if (cle?.startsWith(PREFIX) && cle.startsWith(PREFIX + "cdi") === (mode === "salaire")) base.removeItem(cle);
+  }
+}

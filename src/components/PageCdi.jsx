@@ -12,6 +12,7 @@ import Entete from "./Entete.jsx";
 import ChoixFoyer from "./ChoixFoyer.jsx";
 import EquivalentCdi from "./EquivalentCdi.jsx";
 import Pied from "./Pied.jsx";
+import Reinitialiser from "./Reinitialiser.jsx";
 
 const STORE = stockageSalaire();
 
@@ -129,6 +130,7 @@ export default function PageCdi() {
               </details>
             </div>
           </section>
+          <Reinitialiser mode="salaire" />
         </aside>
 
         <div className="results">
