@@ -1,4 +1,6 @@
 // Page d'accueil, navigation et thème
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import { exempleTjm, exempleSalaire, EXEMPLE_TJM, EXEMPLE_SALAIRE } from "../src/lib/exemples";
 import { PAGES, redirectionAncienLien } from "../src/lib/navigation";
@@ -95,5 +97,17 @@ describe("thème", () => {
     expect(couleur).toBe(COULEURS_NAVIGATEUR.sombre);
     appliquerTheme("clair", doc, { setItem: () => {} });
     expect(couleur).toBe(COULEURS_NAVIGATEUR.clair);
+  });
+});
+
+describe("polices", () => {
+  const lire = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), "utf-8");
+
+  it.each(["index.html", "simulateur.html", "assistant.html", "equivalent-cdi.html"])("sont hébergées et préchargées sur %s", page => {
+    const html = lire(page);
+    expect(html).not.toMatch(/fonts\.(googleapis|gstatic)/);
+    const fichiers = [...html.matchAll(/rel="preload" href="\/([^"]+\.woff2)"/g)].map(m => m[1]!);
+    expect(fichiers).toHaveLength(2);
+    for (const f of fichiers) expect(existsSync(fileURLToPath(new URL(`../${f}`, import.meta.url)))).toBe(true);
   });
 });

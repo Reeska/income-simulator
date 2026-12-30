@@ -1,3 +1,6 @@
+/* Polices hébergées avec le site, préchargées dans l'en-tête de chaque page */
+@import "@fontsource-variable/dm-sans/opsz.css";
+@import "@fontsource-variable/space-grotesk/wght.css";
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 /* ── Palette « blanc & bleu » ── */
@@ -21,8 +24,8 @@
   --neg: #c0392f;
   --warn: #a85a06;
   --shadow: 0 1px 3px rgba(15, 26, 46, 0.06);
-  --font: 'DM Sans', system-ui, sans-serif;
-  --font-display: 'Space Grotesk', 'DM Sans', sans-serif;
+  --font: 'DM Sans Variable', system-ui, sans-serif;
+  --font-display: 'Space Grotesk Variable', 'DM Sans Variable', sans-serif;
   color-scheme: light;
 }
 
