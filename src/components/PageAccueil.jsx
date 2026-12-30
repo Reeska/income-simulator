@@ -91,7 +91,7 @@ export default function PageAccueil() {
                 texte="Vous facturez déjà, ou une mission se profile : comparez SASU IR, EURL IR, micro BNC et SASU IS."
                 exemple={tjm.meilleur && <><small>{fmt(tjm.tjm)} × {tjm.jours} jours</small>{fmt(tjm.meilleur.netMensuel)} net / mois en {tjm.meilleur.nom}</>} />
               <CarteMode id="cdi" href="equivalent-cdi.html" titre="Depuis un salaire" action="Calculer mon TJM"
-                texte="Vous êtes salarié et pensez au freelance : trouvez le TJM qui vous laisse autant, avantages compris."
+                texte="Vous êtes salarié et pensez à vous mettre à votre compte : trouvez le TJM qui vous laisse autant, avantages compris."
                 exemple={salaire.meilleur && <><small>{fmt(salaire.brut)} brut par an</small>TJM de {fmt(salaire.meilleur.tjm)} à net égal en {salaire.meilleur.nom}</>} />
               <CarteMode id="assistant" href="assistant.html" titre="Avec votre IA" action="Connecter mon assistant"
                 texte="Branchez Tedori à Claude, ChatGPT, Le Chat ou Cursor et posez vos questions en langage courant."
