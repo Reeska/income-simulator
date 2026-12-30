@@ -41,7 +41,7 @@ export default function Pied() {
         <section className="pied-colonne pied-apropos" aria-labelledby="pied-apropos">
           <h2 id="pied-apropos">À propos</h2>
           <p><strong>Tedori</strong> · <span lang="ja">手取り</span>, « ce qui reste en main » en japonais.</p>
-          <p>Barème {ANNEE_IMPOSITION} sur les revenus {ANNEE_REVENUS}. Vos saisies restent dans votre navigateur.</p>
+          <p>Barème {ANNEE_IMPOSITION} sur les revenus {ANNEE_REVENUS}. Les saisies du simulateur restent dans votre navigateur.</p>
           <p>Simulation indicative, pas un avis d'expert-comptable.</p>
         </section>
       </div>

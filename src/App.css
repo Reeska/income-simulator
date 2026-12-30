@@ -583,7 +583,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 .pied-colonne { display: flex; flex-direction: column; gap: 0.6rem; }
 .pied-colonne h2 { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
 .pied-colonne ul { list-style: none; display: flex; flex-direction: column; gap: 0.15rem; }
-.pied-colonne a { display: inline-block; padding: 0.2rem 0; text-decoration: none; }
+.pied-colonne a { display: inline-block; padding: 0.2rem 0; text-decoration: none; overflow-wrap: anywhere; }
 .pied-apropos { gap: 0.4rem; }
 .pied-apropos h2 { margin-bottom: 0.2rem; }
 .pied-colonne a:hover, .pied-signature a:hover { text-decoration: underline; }
