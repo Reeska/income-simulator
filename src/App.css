@@ -582,7 +582,9 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 .pied-colonne ul { list-style: none; display: flex; flex-direction: column; gap: 0.15rem; }
 .pied-colonne a { display: inline-block; padding: 0.2rem 0; text-decoration: none; }
 .pied-colonne a:hover, .pied-signature a:hover { text-decoration: underline; }
-.pied-signature { max-width: 1320px; margin: 0 auto; padding: 0 2rem 1.75rem; font-size: 0.82rem; color: var(--muted); }
+.pied-signature { max-width: 1320px; margin: 0 auto; padding: 0 2rem 1.75rem; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; text-align: center; font-size: 0.82rem; color: var(--muted); }
+.pied-github { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 999px; color: var(--ink-2); }
+.pied-github:hover { background: var(--fill); color: var(--ink); }
 
 @media (max-width: 900px) {
   .mode-cartes { grid-template-columns: minmax(0, 1fr); }
