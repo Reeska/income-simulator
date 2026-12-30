@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cotisationsSalarie, netCdi, netCdiPour, avantagesAnnuels, joursTravailles, joursFacturables, detailFreelance, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
+import { cotisationsSalarie, netCdi, netCdiPour, avantagesAnnuels, joursTravailles, detailFreelance, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
 import { calcIR, abattementFrais } from "../src/lib/calculs";
 import { chargerParams, ecrire, stockageSalaire, lienSimulateur, reprendreDuLien, SANS_EXEMPLE } from "../src/lib/storage";
 import { PLAFOND_MICRO } from "../src/lib/bareme2027";
@@ -111,7 +111,7 @@ describe("tjmEquivalents", () => {
 describe("page Équivalent CDI", () => {
   const vide = { getItem: () => null, setItem: () => {} };
   it("ne préremplit que les jours facturés et la mutuelle du freelance", () => {
-    expect(chargerParams(vide, SANS_EXEMPLE)).toMatchObject({ tjm: 0, jours: 200, chargesMois: 0, loyer: 0, cesu: 0, frais: 0, salaireMois: 0, cdiBrut: 0 });
+    expect(chargerParams(vide, SANS_EXEMPLE)).toMatchObject({ tjm: 0, jours: 227, chargesMois: 0, loyer: 0, cesu: 0, frais: 0, salaireMois: 0, cdiBrut: 0 });
     expect(chargerParams(vide)).toMatchObject({ tjm: 530, jours: 200, chargesMois: 600, loyer: 700, cesu: 100 });
     expect(chargerParams(undefined, SANS_EXEMPLE).cdiMutuelle).toBe(80);
     expect(chargerParams({ getItem: k => (k.endsWith("cdiMutuelle") ? "0" : null) }, SANS_EXEMPLE).cdiMutuelle).toBe(0);
@@ -157,14 +157,6 @@ describe("joursTravailles", () => {
     expect(joursTravailles({ rtt: 9 })).toBe(218);
     expect(joursTravailles({ rtt: 9, congesSup: 2 })).toBe(216);
     expect(joursTravailles({ rtt: 400 })).toBe(0);
-  });
-});
-
-describe("joursFacturables", () => {
-  it("part de 200 jours, réduits par les RTT et les congés supplémentaires", () => {
-    expect(joursFacturables()).toBe(200);
-    expect(joursFacturables({ rtt: 9, congesSup: 2 })).toBe(189);
-    expect(joursFacturables({ rtt: 400 })).toBe(0);
   });
 });
 

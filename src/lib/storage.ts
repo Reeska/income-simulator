@@ -1,5 +1,5 @@
 import { partsFoyer } from "./calculs";
-import { JOURS_OUVRES, JOURS_CONGES, JOURS_NON_FACTURES, MUTUELLE_FREELANCE } from "./bareme2027";
+import { JOURS_OUVRES, JOURS_CONGES, MUTUELLE_FREELANCE } from "./bareme2027";
 import { CONVENTIONS } from "./simulation";
 import type { Convention } from "./simulation";
 
@@ -86,7 +86,7 @@ export function reprendreDuLien(fragment: string, store: Stockage = stockage()):
 // Valeurs d'exemple du simulateur tant que rien n'est saisi
 const EXEMPLE = { tjm: 530, jours: 200, ca: 95400, charges: 7200, loyer: 700, cesu: 100 };
 // La page « Équivalent CDI » ne préremplit aucun montant ; seuls les jours partent d'une valeur usuelle en freelance
-export const SANS_EXEMPLE: typeof EXEMPLE = { tjm: 0, jours: JOURS_OUVRES - JOURS_CONGES - JOURS_NON_FACTURES, ca: 0, charges: 0, loyer: 0, cesu: 0 };
+export const SANS_EXEMPLE: typeof EXEMPLE = { tjm: 0, jours: JOURS_OUVRES - JOURS_CONGES, ca: 0, charges: 0, loyer: 0, cesu: 0 };
 
 export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMPLE = EXEMPLE) {
   const situation = lire("situation", "seul", store) as SituationStockee;
