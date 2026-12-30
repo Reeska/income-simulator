@@ -44,7 +44,7 @@ export default function Entete({ page, bandeau }) {
             <Logo />
             <span className="brand-text">
               <span className="brand-name">Tedori</span>
-              <span className="brand-tagline">Le net du freelance<span className="tagline-suite">, statut par statut</span></span>
+              <span className="brand-tagline">Le simulateur de revenus<span className="tagline-suite"> du freelance</span></span>
             </span>
           </a>
           <div className="topbar-actions">
