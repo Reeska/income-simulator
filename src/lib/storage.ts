@@ -1,4 +1,5 @@
 import { partsFoyer } from "./calculs";
+import { JOURS_OUVRES, JOURS_CONGES, MUTUELLE_FREELANCE } from "./bareme2027";
 import { CONVENTIONS } from "./simulation";
 import type { Convention } from "./simulation";
 
@@ -15,7 +16,7 @@ type Stockage = Pick<Storage, "getItem" | "setItem"> | null;
 const REGLES: Record<string, readonly [number, number] | readonly string[]> = {
   tjm: [0, 100000], jours: [0, 366], ca: [0, 1e8], charges: [0, 1e8], chargesMois: [0, 1e7], salMois: [0, 1e7], loyer: [0, 1e6],
   sal: [0, 1e8], autres: [0, 1e8], etrangers: [0, 1e8], cesu: [0, 1e6], frais: [0, 1e6], parts: [1, 10], enfants: [0, 10], alternes: [0, 10], tauxPS: [0, 0.3],
-  cdiBrut: [0, 1e6], cdiAvantages: [0, 1e5], cdiPrime: [0, 100],
+  cdiRtt: [0, 100], cdiConges: [0, 100], cdiJours: [0, 366], cdiBrut: [0, 1e6], cdiAvantages: [0, 1e5], cdiPrime: [0, 100], cdiTitreValeur: [0, 50], cdiTitrePart: [0.5, 0.6], cdiMutuelle: [0, 2000], cdiInteressement: [0, 1e5],
   situation: SITUATIONS, convention: CONVENTIONS, depassementPonctuel: ["oui", "non"],
 };
 
@@ -42,10 +43,33 @@ export function ecrire(key: string, value: number | string, store: Stockage = st
   try { store?.setItem(PREFIX + key, String(value)); } catch { /* stockage indisponible */ }
 }
 
+// Réglages de la page « Depuis un salaire », rangés à part : rien de ce qui est saisi dans le simulateur n'y entre.
+// Les clés déjà propres à cette page (cdi…) gardent leur nom, les autres sont préfixées.
+export function stockageSalaire(base: Stockage = stockage()): Stockage {
+  if (!base) return null;
+  const cle = (k: string) => (k.startsWith(PREFIX + "cdi") ? k : k.replace(PREFIX, PREFIX + "cdi."));
+  return { getItem: k => base.getItem(cle(k)), setItem: (k, v) => base.setItem(cle(k), v) };
+}
+
+// Ouvre une ligne du tableau dans le simulateur : toute la saisie y est écrite, zéros compris,
+// pour qu'aucune valeur d'exemple ou ancienne saisie ne fausse la comparaison
+export function envoyerAuSimulateur(
+  p: Pick<ReturnType<typeof chargerParams>, "chargesMois" | "loyer" | "frais" | "cesu" | "salaireMois" | "autresRev" | "revEtrangers" | "situation" | "enfants" | "alternes" | "parts" | "convention" | "tauxPS">,
+  tjm: number, jours: number, store: Stockage = stockage(),
+): void {
+  const valeurs = {
+    tjm, jours, ca: tjm * jours, chargesMois: p.chargesMois, loyer: p.loyer, frais: p.frais, cesu: p.cesu,
+    salMois: p.salaireMois, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
+    enfants: p.enfants, alternes: p.alternes, parts: p.parts, convention: p.convention, tauxPS: p.tauxPS,
+    depassementPonctuel: "non",
+  };
+  for (const [cle, v] of Object.entries(valeurs)) ecrire(cle, v, store);
+}
+
 // Valeurs d'exemple du simulateur tant que rien n'est saisi
 const EXEMPLE = { tjm: 530, jours: 200, ca: 95400, charges: 7200, loyer: 700, cesu: 100 };
-// La page « Équivalent CDI » ne préremplit rien : seules les saisies du visiteur comptent
-export const SANS_EXEMPLE: typeof EXEMPLE = { tjm: 0, jours: 0, ca: 0, charges: 0, loyer: 0, cesu: 0 };
+// La page « Équivalent CDI » ne préremplit aucun montant ; seuls les jours partent d'un salarié sans RTT
+export const SANS_EXEMPLE: typeof EXEMPLE = { tjm: 0, jours: JOURS_OUVRES - JOURS_CONGES, ca: 0, charges: 0, loyer: 0, cesu: 0 };
 
 export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMPLE = EXEMPLE) {
   const situation = lire("situation", "seul", store) as SituationStockee;
@@ -68,6 +92,13 @@ export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMP
     cdiBrut:       lire("cdiBrut", 0, store),
     cdiAvantages:  lire("cdiAvantages", 0, store),
     cdiPrime:      lire("cdiPrime", 0, store),
+    cdiRtt:           lire("cdiRtt", 0, store),           // jours par an
+    cdiConges:        lire("cdiConges", 0, store),        // au-delà de 5 semaines
+    cdiJours:         lire("cdiJours", -1, store),        // jours facturés saisis ; -1 : déduits des RTT et congés
+    cdiTitreValeur:   lire("cdiTitreValeur", 0, store),   // valeur faciale d'un titre
+    cdiTitrePart:     lire("cdiTitrePart", 0.5, store),   // part payée par l'employeur
+    cdiMutuelle:      lire("cdiMutuelle", MUTUELLE_FREELANCE, store),      // payée en freelance, au mois
+    cdiInteressement: lire("cdiInteressement", 0, store), // à l'année
     autresRev:   lire("autres", 0, store),
     revEtrangers: lire("etrangers", 0, store),
     cesu:        lire("cesu", defaut.cesu, store),

@@ -1,25 +1,33 @@
 // Page « Équivalent CDI » : le parcours inverse du simulateur, d'un salaire vers un TJM.
-// Les réglages sont partagés avec le simulateur (même localStorage).
+// Ses réglages lui sont propres : saisir un TJM dans le simulateur ne change rien ici, et inversement.
 import { useMemo, useState } from "react";
+import { avantagesAnnuels, joursTravailles } from "../lib/cdi";
+import { JOURS_OUVRES, JOURS_CONGES, TITRES_PAR_AN, MUTUELLE_FREELANCE } from "../lib/bareme2027";
 import { partsFoyer, PLAFOND_CESU, TAUX_PS_PATRI, TAUX_PS_PRO } from "../lib/calculs";
 import { fmt, pctFr } from "../lib/format";
 import { HYPOTHESES } from "../lib/hypotheses";
-import { chargerParams, ecrire, SANS_EXEMPLE } from "../lib/storage";
+import { chargerParams, ecrire, envoyerAuSimulateur, stockageSalaire, SANS_EXEMPLE } from "../lib/storage";
 import { CardHead, Field } from "./ui.jsx";
 import Entete from "./Entete.jsx";
 import ChoixFoyer from "./ChoixFoyer.jsx";
 import EquivalentCdi from "./EquivalentCdi.jsx";
 
+const STORE = stockageSalaire();
+
 export default function PageCdi() {
-  const [p, setP] = useState(() => chargerParams(undefined, SANS_EXEMPLE));
+  const [p, setP] = useState(() => chargerParams(STORE, SANS_EXEMPLE));
   // champ de la saisie et clé de stockage
-  const maj = (champ, cle = champ) => v => { setP(x => ({ ...x, [champ]: v })); ecrire(cle, v); };
+  const maj = (champ, cle = champ) => v => { setP(x => ({ ...x, [champ]: v })); ecrire(cle, v, STORE); };
   const majFoyer = (situation, enfants, demandes) => {
     const alternes = Math.min(enfants, demandes);
     const parts = partsFoyer(situation, enfants, alternes);
     setP(x => ({ ...x, situation, enfants, alternes, parts }));
-    for (const [cle, v] of Object.entries({ situation, enfants, alternes, parts })) ecrire(cle, v);
+    for (const [cle, v] of Object.entries({ situation, enfants, alternes, parts })) ecrire(cle, v, STORE);
   };
+
+  // Tant que rien n'est saisi, on facture autant de jours qu'on en travaille aujourd'hui
+  const joursCalcules = joursTravailles({ rtt: p.cdiRtt, congesSup: p.cdiConges });
+  const jours = p.cdiJours < 0 ? joursCalcules : p.cdiJours;
 
   const saisie = useMemo(() => ({
     charges: p.chargesMois * 12, loyer: p.loyer, frais: p.frais, cesu: p.cesu, salaireBrut: p.salaireMois * 12,
@@ -38,10 +46,27 @@ export default function PageCdi() {
       <main className="layout">
         <aside className="side" aria-label="Vos paramètres">
           <section className="card" aria-labelledby="h-salaire">
-            <CardHead icone="activite" numero={1} titre="Votre salaire" id="h-salaire">Ce que vous gagnez aujourd'hui</CardHead>
+            <CardHead icone="activite" numero={1} titre="Votre poste actuel" id="h-salaire">Salaire, temps de travail et avantages</CardHead>
             <div className="card-body">
-              <Field label="Salaire brut annuel" hint="Primes et 13e mois compris" value={p.cdiBrut} suffix="€ / an" placeholder="ex. 45000" onChange={maj("cdiBrut")} />
-              <Field label="Avantages" hint="Montant net par an : tickets restaurant, mutuelle, intéressement…" value={p.cdiAvantages} suffix="€ / an" placeholder="ex. 1500" onChange={maj("cdiAvantages")} />
+              <Field label="Salaire brut annuel" hint="Primes et 13e mois compris : le cumul brut de la fiche de paie de décembre" value={p.cdiBrut} suffix="€ / an" placeholder="ex. 45000" onChange={maj("cdiBrut")} />
+              <Field label="Jours de RTT" hint="Par an" value={p.cdiRtt} prefix="#" suffix="j / an" placeholder="ex. 9" onChange={maj("cdiRtt")} />
+              <Field label="Congés en plus des 5 semaines" hint="Ancienneté, convention collective…" value={p.cdiConges} prefix="#" suffix="j / an" placeholder="ex. 2" onChange={maj("cdiConges")} />
+              <p className="loyer-note cdi-intro">Ce que votre employeur paie en plus du salaire, et que vous n'aurez plus :</p>
+              <Field label="Titre-restaurant : valeur d'un titre" hint="Le montant inscrit sur le titre ou la carte" value={p.cdiTitreValeur} suffix="€ / titre" placeholder="ex. 10" onChange={maj("cdiTitreValeur")} />
+              {p.cdiTitreValeur > 0 && (
+                <div className="parts-field">
+                  <span className="field-label" id="lbl-titres">Part payée par l'employeur</span>
+                  <div className="parts-btns" role="group" aria-labelledby="lbl-titres">
+                    {[0.5, 0.55, 0.6].map(part => (
+                      <button key={part} type="button" className={`parts-btn${p.cdiTitrePart === part ? " active" : ""}`} aria-pressed={p.cdiTitrePart === part}
+                        onClick={() => maj("cdiTitrePart")(part)}>{pctFr(part)}</button>
+                    ))}
+                  </div>
+                  <p className="loyer-note cdi-intro">Soit {fmt(avantagesAnnuels({ titreValeur: p.cdiTitreValeur, titrePart: p.cdiTitrePart }))} par an, pour {TITRES_PAR_AN} titres (18 par mois sur 11 mois).</p>
+                </div>
+              )}
+              <Field label="Intéressement et participation" hint="Ce qu'il vous en reste après impôt" value={p.cdiInteressement} suffix="€ / an" placeholder="ex. 1500" onChange={maj("cdiInteressement")} />
+              <Field label="Autres avantages" hint="Comité d'entreprise, transport, véhicule… en montant net" value={p.cdiAvantages} suffix="€ / an" onChange={maj("cdiAvantages")} />
             </div>
           </section>
 
@@ -56,10 +81,14 @@ export default function PageCdi() {
           <section className="card" aria-labelledby="h-freelance">
             <CardHead icone="societe" numero={3} titre="En freelance" id="h-freelance">Votre future activité</CardHead>
             <div className="card-body">
-              <Field label="Jours facturés par an" hint="Hors congés, fériés, maladie et intercontrats" value={p.jours} prefix="#" suffix="j / an" placeholder="ex. 200" onChange={maj("jours")} />
-              <Field label="Charges d'exploitation" hint="Comptable, assurance, mutuelle, logiciels, matériel…" value={p.chargesMois} suffix="€ / mois" placeholder="ex. 300" onChange={maj("chargesMois")} />
+              <Field label="Jours facturés par an" value={jours} prefix="#" suffix="j / an" placeholder="ex. 200" onChange={maj("cdiJours")}
+                hint={`Comme aujourd'hui : ${JOURS_OUVRES} jours ouvrés − ${JOURS_CONGES} de congés − vos RTT et congés en plus = ${joursCalcules}. Comptez moins pour la maladie, la prospection et les intercontrats`} />
+              {p.cdiJours >= 0 && p.cdiJours !== joursCalcules && (
+                <button type="button" className="lien cdi-intro" onClick={() => maj("cdiJours")(-1)}>Revenir à {joursCalcules} jours</button>
+              )}
+              <Field label="Charges d'exploitation" hint="Comptable, assurance, logiciels, matériel… sans la mutuelle, comptée à part" value={p.chargesMois} suffix="€ / mois" placeholder="ex. 300" onChange={maj("chargesMois")} />
+              <Field label="Mutuelle santé en freelance" hint={`Celle que vous paierez vous-même. Prérempli à ${MUTUELLE_FREELANCE} €, une moyenne pour une personne seule`} value={p.cdiMutuelle} suffix="€ / mois" placeholder={`ex. ${MUTUELLE_FREELANCE}`} onChange={maj("cdiMutuelle")} />
               <Field label="Prime de risque" hint="Majoration facultative du TJM : chômage, prévoyance, intercontrats (souvent 10 à 20 %)" value={p.cdiPrime} prefix="+" suffix="%" placeholder="ex. 15" onChange={maj("cdiPrime")} />
-              <Field label="TJM envisagé" hint="Facultatif : celui du marché, pour comparer" value={p.tjm} suffix="€ / jour" placeholder="ex. 500" onChange={maj("tjm")} />
               <details className="parts-manuel cdi-avance" open={avanceOuvert || undefined}>
                 <summary>Options avancées</summary>
                 <p className="loyer-note">Rien n'est compté tant que ces champs sont vides. Utiles si vous connaissez déjà la société de freelance.</p>
@@ -97,7 +126,7 @@ export default function PageCdi() {
         </aside>
 
         <div className="results">
-          <EquivalentCdi saisie={saisie} jours={p.jours} tjm={p.tjm} brut={p.cdiBrut} avantages={p.cdiAvantages} prime={p.cdiPrime} />
+          <EquivalentCdi saisie={saisie} jours={jours} onSimuler={tjm => envoyerAuSimulateur(p, tjm, jours)} brut={p.cdiBrut} avantages={avantagesAnnuels({ titreValeur: p.cdiTitreValeur, titrePart: p.cdiTitrePart, mutuelleMois: p.cdiMutuelle, interessement: p.cdiInteressement, autres: p.cdiAvantages })} horsMutuelle={avantagesAnnuels({ titreValeur: p.cdiTitreValeur, titrePart: p.cdiTitrePart, interessement: p.cdiInteressement, autres: p.cdiAvantages })} prime={p.cdiPrime} />
           <details className="hypotheses">
             <summary>Hypothèses et limites du simulateur</summary>
             <ul>

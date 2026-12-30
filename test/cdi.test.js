@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { cotisationsSalarie, netCdi, netCdiPour, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
+import { cotisationsSalarie, netCdi, netCdiPour, avantagesAnnuels, joursTravailles, detailFreelance, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
 import { calcIR, abattementFrais } from "../src/lib/calculs";
-import { chargerParams, SANS_EXEMPLE } from "../src/lib/storage";
+import { chargerParams, ecrire, stockageSalaire, envoyerAuSimulateur, SANS_EXEMPLE } from "../src/lib/storage";
 import { PLAFOND_MICRO } from "../src/lib/bareme2027";
 import { simuler, netComparable, motifExclusion } from "../src/lib/simulation";
 
@@ -110,13 +110,80 @@ describe("tjmEquivalents", () => {
 
 describe("page Équivalent CDI", () => {
   const vide = { getItem: () => null, setItem: () => {} };
-  it("ne préremplit aucun montant, contrairement au simulateur", () => {
-    expect(chargerParams(vide, SANS_EXEMPLE)).toMatchObject({ tjm: 0, jours: 0, chargesMois: 0, loyer: 0, cesu: 0, frais: 0, salaireMois: 0, cdiBrut: 0 });
+  it("ne préremplit que les jours facturés et la mutuelle du freelance", () => {
+    expect(chargerParams(vide, SANS_EXEMPLE)).toMatchObject({ tjm: 0, jours: 227, chargesMois: 0, loyer: 0, cesu: 0, frais: 0, salaireMois: 0, cdiBrut: 0 });
     expect(chargerParams(vide)).toMatchObject({ tjm: 530, jours: 200, chargesMois: 600, loyer: 700, cesu: 100 });
+    expect(chargerParams(undefined, SANS_EXEMPLE).cdiMutuelle).toBe(80);
+    expect(chargerParams({ getItem: k => (k.endsWith("cdiMutuelle") ? "0" : null) }, SANS_EXEMPLE).cdiMutuelle).toBe(0);
   });
 
   it("reprend les montants saisis", () => {
     const saisi = { getItem: k => (k === "income-simulator:loyer" ? "450" : null), setItem: () => {} };
     expect(chargerParams(saisi, SANS_EXEMPLE).loyer).toBe(450);
+  });
+});
+
+describe("avantagesAnnuels", () => {
+  it("ne compte que la part employeur des titres-restaurant, et la mutuelle sur 12 mois", () => {
+    expect(avantagesAnnuels({ titreValeur: 10, titrePart: 0.5, mutuelleMois: 100, interessement: 1500, autres: 200 })).toBe(990 + 1200 + 1700);
+    expect(avantagesAnnuels({ titreValeur: 10, titrePart: 0.6 })).toBe(1188);
+    expect(avantagesAnnuels({})).toBe(0);
+  });
+});
+
+describe("détail du calcul", () => {
+  it("décompose les cotisations salariales sans reste", () => {
+    for (const brut of [30000, 60000, 250000]) {
+      const c = cotisationsSalarie(brut);
+      expect(c.lignes.reduce((s, l) => s + l.montant, 0)).toBeCloseTo(c.total, 6);
+    }
+  });
+
+  it.each([
+    ["sans options", SAISIE],
+    ["salaire président et autres revenus", { ...SAISIE, salaireBrut: 24000, autresRev: 30000 }],
+  ])("va du CA au net sans reste dans chaque statut (%s)", (_, saisie) => {
+    const { lignes } = tjmEquivalents(saisie, 40000, { jours: 200 });
+    for (const l of lignes.filter(l => l.colonne)) {
+      const d = detailFreelance(l.colonne, l.ca, saisie.charges);
+      expect(d.ca - d.retraits.reduce((s, r) => s + r.montant, 0)).toBeCloseTo(d.net, -0.5);
+    }
+  });
+});
+
+describe("joursTravailles", () => {
+  it("retire les RTT et les congés supplémentaires", () => {
+    expect(joursTravailles()).toBe(227);
+    expect(joursTravailles({ rtt: 9 })).toBe(218);
+    expect(joursTravailles({ rtt: 9, congesSup: 2 })).toBe(216);
+    expect(joursTravailles({ rtt: 400 })).toBe(0);
+  });
+});
+
+describe("réglages de la page salaire", () => {
+  it("sont séparés de ceux du simulateur", () => {
+    const donnees = new Map();
+    const base = { getItem: k => donnees.get(k) ?? null, setItem: (k, v) => donnees.set(k, v) };
+    const salaire = stockageSalaire(base);
+
+    ecrire("tjm", 540, base);
+    ecrire("chargesMois", 300, base);
+    expect(chargerParams(salaire, SANS_EXEMPLE)).toMatchObject({ tjm: 0, chargesMois: 0 });
+
+    ecrire("tjm", 400, salaire);
+    ecrire("cdiBrut", 45000, salaire);
+    expect(chargerParams(base).tjm).toBe(540);
+    expect(chargerParams(salaire, SANS_EXEMPLE)).toMatchObject({ tjm: 400, cdiBrut: 45000 });
+    expect(donnees.get("income-simulator:cdiBrut")).toBe("45000"); // clé déjà en ligne, conservée
+  });
+});
+
+describe("envoyerAuSimulateur", () => {
+  it("reprend la saisie, zéros compris, à la place des valeurs d'exemple", () => {
+    const donnees = new Map();
+    const base = { getItem: k => donnees.get(k) ?? null, setItem: (k, v) => donnees.set(k, v) };
+    const saisie = chargerParams(stockageSalaire(base), SANS_EXEMPLE);
+    envoyerAuSimulateur(saisie, 287, 218, base);
+    expect(chargerParams(base)).toMatchObject({ tjm: 287, jours: 218, ca: 287 * 218, chargesMois: 0, loyer: 0, cesu: 0 });
   });
 });

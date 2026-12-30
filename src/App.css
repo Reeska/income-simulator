@@ -236,9 +236,38 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
 .cdi-table tbody th { font-weight: 600; }
 .cdi-table small { display: block; font-weight: 400; font-size: 0.75rem; color: var(--muted); }
 .cdi-table tr.best { background: var(--accent-soft); }
+.cdi-tjm a { color: var(--accent); text-decoration: none; }
+.cdi-tjm a:hover, .cdi-tjm a:focus-visible { text-decoration: underline; }
+@media (max-width: 480px) {
+  .cdi-table { font-size: 0.82rem; }
+  .cdi-table th, .cdi-table td { padding: 0.5rem 0.25rem; }
+  .cdi-table .cdi-tjm { font-size: 1rem; }
+  .cdi-table .hyp-badge { font-size: 0.65rem; }
+}
 .cdi-tjm { font-family: var(--font-display); font-size: 1.15rem; font-weight: 600; white-space: nowrap; }
 .cdi-motif { color: var(--muted); font-size: 0.82rem; }
 
+.cdi-detail { margin: 0 0 0.9rem; }
+.cdi-detail > summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--accent); }
+.cdi-colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin: 0.9rem 0; }
+.cdi-colonnes h3 { font-size: 0.9rem; margin-bottom: 0.5rem; }
+.cdi-colonnes .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0.5rem; padding: 0; overflow: visible; }
+.cdi-colonnes .chip { border: 1px solid var(--border); border-radius: 999px; background: var(--surface, transparent); color: inherit; padding: 0.3rem 0.7rem; font: inherit; font-size: 0.8rem; cursor: pointer; }
+.cdi-colonnes .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.cdi-colonnes ul { list-style: none; font-size: 0.86rem; }
+.cdi-colonnes li { border-bottom: 1px solid var(--border); padding: 0.4rem 0; }
+.cdi-colonnes .cdi-rang, .cdi-colonnes summary { display: flex; justify-content: space-between; gap: 0.75rem; }
+.cdi-colonnes summary { cursor: pointer; }
+.cdi-colonnes summary::before { content: "▸"; color: var(--accent); }
+.cdi-colonnes details[open] > summary::before { content: "▾"; }
+.cdi-colonnes summary > span:first-of-type { margin-right: auto; }
+.cdi-colonnes .v { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cdi-colonnes li.total { font-weight: 700; border-bottom: none; }
+.cdi-sous-lignes { padding: 0.35rem 0 0 1rem; }
+button.lien { background: none; border: 0; padding: 0; font: inherit; font-size: 0.85rem; color: var(--accent); text-decoration: underline; cursor: pointer; display: block; }
+.cdi-intro { margin: 0 0 0.9rem; }
+.cdi-manques { margin: 0 0 0.9rem; }
+.cdi-manques ul { margin: 0.3rem 0 0 1.1rem; }
 .cdi-avance { margin-top: 1rem; }
 .cdi-avance summary { cursor: pointer; }
 .cdi-avance > :not(summary) { margin-top: 0.9rem; }

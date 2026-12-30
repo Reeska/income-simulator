@@ -53,6 +53,15 @@ describe("serveur MCP", () => {
     expect(Math.abs(net - r.cdi.netAEgaler)).toBeLessThanOrEqual(2); // CA et nets arrondis à l'euro
   });
 
+  it("tjm_equivalent déduit les jours et les avantages du poste actuel", async () => {
+    const r = (await appeler("tjm_equivalent", { salaireBrutAnnuelCDI: 45000, joursRTT: 9, titreRestaurantValeur: 10, interessementAnnuel: 500 })).json();
+    expect(r.saisieRetenue).toMatchObject({ joursFactures: 218, mutuelleFreelanceMensuelle: 80 });
+    expect(r.cdi.avantagesEtMutuelle).toBe(990 + 500 + 960);
+    const saisi = (await appeler("tjm_equivalent", { salaireBrutAnnuelCDI: 45000, joursFactures: 200, mutuelleFreelanceMensuelle: 0 })).json();
+    expect(saisi.saisieRetenue).toMatchObject({ joursFactures: 200, mutuelleFreelanceMensuelle: 0 });
+    expect(saisi.cdi.avantagesEtMutuelle).toBe(0);
+  });
+
   it("signale le plafond CESU dans le TJM équivalent", async () => {
     const r = (await appeler("tjm_equivalent", { salaireBrutAnnuelCDI: 45000, cesuMensuel: 1000 })).json();
     expect(r.alertes.some((x: string) => x.startsWith("CESU au-delà du plafond"))).toBe(true);
