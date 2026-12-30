@@ -72,10 +72,23 @@ export function lienSimulateur(
   return `simulateur.html#${new URLSearchParams([["depuis", ORIGINE], ...CLES_DU_LIEN.map(c => [c, String(valeurs[c])])])}`;
 }
 
-// À l'ouverture du simulateur : enregistre la saisie portée par le lien. Les valeurs sont validées à la lecture
-export function reprendreDuLien(fragment: string, store: Stockage = stockage()): boolean {
+// Anciennes clés annuelles, encore reprises tant que la clé mensuelle n'est pas enregistrée
+const ANCIENNES_CLES: Partial<Record<(typeof CLES_DU_LIEN)[number], string>> = { salMois: "sal", chargesMois: "charges" };
+
+// À l'ouverture du simulateur : enregistre la saisie portée par le lien, après accord si une saisie enregistrée
+// devait changer. Renvoie true si le fragment était un tel lien, repris ou non. Les valeurs sont validées à la lecture
+export function reprendreDuLien(fragment: string, confirmer: () => boolean, store: Stockage = stockage()): boolean {
   const recu = new URLSearchParams(fragment.replace(/^#/, ""));
   if (recu.get("depuis") !== ORIGINE) return false;
+  const ecraserait = CLES_DU_LIEN.some(cle => {
+    const v = recu.get(cle);
+    if (v === null) return false;
+    const enregistree = store?.getItem(PREFIX + cle);
+    if (enregistree != null) return enregistree !== v;
+    const ancienne = ANCIENNES_CLES[cle];
+    return ancienne !== undefined && store?.getItem(PREFIX + ancienne) != null;
+  });
+  if (ecraserait && !confirmer()) return true;
   for (const cle of CLES_DU_LIEN) {
     const v = recu.get(cle);
     if (v !== null) ecrire(cle, v, store);

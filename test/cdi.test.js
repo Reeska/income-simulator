@@ -196,15 +196,40 @@ describe("lien vers le simulateur", () => {
     const saisie = chargerParams(stockageSalaire(base), SANS_EXEMPLE);
     const lien = lienSimulateur(saisie, 287, 218);
     expect(chargerParams(base).tjm).toBe(530); // rien n'est écrit avant l'ouverture du lien
-    expect(reprendreDuLien(lien.slice(lien.indexOf("#")), base)).toBe(true);
+    expect(reprendreDuLien(lien.slice(lien.indexOf("#")), () => { throw new Error("aucune confirmation attendue"); }, base)).toBe(true);
     expect(chargerParams(base)).toMatchObject({ tjm: 287, jours: 218, ca: 287 * 218, chargesMois: 0, loyer: 0, cesu: 0 });
   });
 
   it("ignore un autre fragment d'adresse", () => {
     const base = memoire();
-    expect(reprendreDuLien("#h-detail", base)).toBe(false);
-    expect(reprendreDuLien("#tjm=1", base)).toBe(false);
+    expect(reprendreDuLien("#h-detail", () => true, base)).toBe(false);
+    expect(reprendreDuLien("#tjm=1", () => true, base)).toBe(false);
     expect(chargerParams(base).tjm).toBe(530);
+  });
+});
+
+describe("lien vers le simulateur quand des saisies existent", () => {
+  const memoire = entrees => {
+    const d = new Map(entrees);
+    return { d, getItem: k => d.get(k) ?? null, setItem: (k, v) => d.set(k, v) };
+  };
+  const lien = "#depuis=salaire&tjm=287&salMois=0";
+
+  it("ne remplace une saisie différente qu'avec l'accord du visiteur", () => {
+    for (const entree of [["income-simulator:tjm", "600"], ["income-simulator:sal", "24000"]]) {
+      const base = memoire([entree]);
+      expect(reprendreDuLien(lien, () => false, base)).toBe(true);
+      expect(Object.fromEntries(base.d)).toEqual(Object.fromEntries([entree]));
+      reprendreDuLien(lien, () => true, base);
+      expect(base.d.get("income-simulator:tjm")).toBe("287");
+    }
+  });
+
+  it("ne demande rien quand le lien ne change aucune saisie", () => {
+    const base = memoire([["income-simulator:tjm", "287"], ["income-simulator:frais", "50"]]);
+    let demandes = 0;
+    reprendreDuLien(lien, () => { demandes++; return true; }, base);
+    expect(demandes).toBe(0);
   });
 });
 

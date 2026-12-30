@@ -80,7 +80,7 @@ export default function EquivalentCdi({ saisie, jours, lien, brut, avantages, ho
               </tbody>
             </table>
           </div>
-          <p className="hint">Net / mois : ce que rapporte le TJM de la ligne, après cotisations et impôt, avant votre mutuelle. Cliquez sur un TJM pour le détailler dans le simulateur « Depuis un TJM » (il y remplacera vos saisies).</p>
+          <p className="hint">Net / mois : ce que rapporte le TJM de la ligne, après cotisations et impôt, avant votre mutuelle. Cliquez sur un TJM pour le détailler dans le simulateur « Depuis un TJM » (une confirmation est demandée avant d'y remplacer vos saisies).</p>
           <DetailCalcul cdi={cdi} equivalent={equivalent} saisie={saisie} />
           <p className="hint">
             À net égal, le salariat garde des avantages que le freelance n'a pas : congés payés, assurance chômage, retraite et prévoyance, sans intercontrats. Voir « Hypothèses et limites ».
