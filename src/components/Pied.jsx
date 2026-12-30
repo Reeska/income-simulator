@@ -1,4 +1,5 @@
-// Pied de page commun à toutes les pages : ce qu'est Tedori, les sources officielles et le projet.
+// Pied de page commun à toutes les pages : trois colonnes (sources officielles, projet, à propos),
+// puis une barre avec la signature et les liens GitHub et X.
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "../lib/bareme2027";
 
 const DEPOT = "https://github.com/Reeska/income-simulator";
@@ -31,17 +32,18 @@ export default function Pied() {
   return (
     <footer className="pied">
       <div className="pied-inner">
-        <div className="pied-presentation">
-          <p><strong>Tedori</strong> · <span lang="ja">手取り</span> : en japonais, ce qui reste en main une fois tout payé.</p>
-          <p>Barème {ANNEE_IMPOSITION} (revenus {ANNEE_REVENUS}). Les saisies du simulateur en ligne restent dans votre navigateur.</p>
-          <p>Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.</p>
-        </div>
         {COLONNES.map(c => (
           <nav key={c.titre} className="pied-colonne" aria-label={c.titre}>
             <h2>{c.titre}</h2>
             <ul>{c.liens.map(([nom, href]) => <li key={href}><a href={href}>{nom}</a></li>)}</ul>
           </nav>
         ))}
+        <section className="pied-colonne pied-apropos" aria-labelledby="pied-apropos">
+          <h2 id="pied-apropos">À propos</h2>
+          <p><strong>Tedori</strong> · <span lang="ja">手取り</span>, « ce qui reste en main » en japonais.</p>
+          <p>Barème {ANNEE_IMPOSITION} sur les revenus {ANNEE_REVENUS}. Vos saisies restent dans votre navigateur.</p>
+          <p>Simulation indicative, pas un avis d'expert-comptable.</p>
+        </section>
       </div>
       <div className="pied-signature">
         <p>Fait par <a href="https://github.com/Reeska">Reeska</a></p>

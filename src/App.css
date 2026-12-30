@@ -574,18 +574,35 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 .accueil-statuts strong { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; color: var(--ink); }
 
 .pied { border-top: 1px solid var(--border); background: var(--surface); margin-top: auto; }
-.pied-inner { max-width: 1320px; margin: 0 auto; padding: 3rem 2rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1.25rem; font-size: 0.88rem; color: var(--muted); }
+.pied-inner {
+  max-width: 1320px; margin: 0 auto; padding: 3rem 2rem 2.5rem;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem 3rem;
+  font-size: 0.88rem; color: var(--muted);
+}
 .pied strong { font-family: var(--font-display); color: var(--ink); }
-.pied-inner { align-items: flex-start; gap: 2rem 4rem; }
-.pied-presentation { flex: 1 1 320px; display: flex; flex-direction: column; gap: 0.35rem; }
-.pied-colonne h2 { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 0.6rem; }
+.pied-colonne { display: flex; flex-direction: column; gap: 0.6rem; }
+.pied-colonne h2 { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
 .pied-colonne ul { list-style: none; display: flex; flex-direction: column; gap: 0.15rem; }
 .pied-colonne a { display: inline-block; padding: 0.2rem 0; text-decoration: none; }
+.pied-apropos { gap: 0.4rem; }
+.pied-apropos h2 { margin-bottom: 0.2rem; }
 .pied-colonne a:hover, .pied-signature a:hover { text-decoration: underline; }
-.pied-signature { max-width: 1320px; margin: 0 auto; padding: 0 2rem 1.75rem; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; text-align: center; font-size: 0.82rem; color: var(--muted); }
+/* Barre du bas sur toute la largeur : signature à gauche, réseaux à droite */
+.pied-signature {
+  border-top: 1px solid var(--border);
+  padding: 0.4rem max(2rem, calc((100% - 1320px) / 2 + 2rem));
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  font-size: 0.82rem; color: var(--muted);
+}
+.pied-signature a { font-weight: 600; text-decoration: none; }
 .pied-reseaux { display: flex; gap: 0.25rem; }
 .pied-reseaux a { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 999px; color: var(--ink-2); }
 .pied-reseaux a:hover { background: var(--fill); color: var(--ink); }
+/* Mobile : sources et projet côte à côte, à propos dessous sur toute la largeur */
+@media (max-width: 760px) {
+  .pied-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 1.5rem; }
+  .pied-apropos { grid-column: 1 / -1; }
+}
 
 @media (max-width: 900px) {
   .mode-cartes { grid-template-columns: minmax(0, 1fr); }
@@ -604,7 +621,8 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
   .accueil-statuts li { padding: 1.2rem; }
   .accueil-section h2 { font-size: 1.6rem; }
   .accueil-statuts { grid-template-columns: minmax(0, 1fr); }
-  .pied-inner { padding: 2rem 1.25rem; }
+  .pied-inner { padding: 2rem 1.25rem 1.75rem; }
+  .pied-signature { padding: 0.25rem 1.25rem; }
 }
 
 /* L'accueil reprend la marge latérale de l'en-tête à toutes les largeurs */
