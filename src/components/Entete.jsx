@@ -1,5 +1,5 @@
 // En-tête commun : le nom Tedori et le choix du thème, puis les trois modes en gélule juste en dessous.
-// Sur les pages de mode, un bandeau dit où l'on est et propose l'autre parcours.
+// Sur les pages de mode, un bandeau dit où l'on est, avec à droite l'action qui vaut pour toute la page (partager).
 import { useState } from "react";
 import { PAGES } from "../lib/navigation";
 import { appliquerTheme, themeAffiche, themeSuivant } from "../lib/theme";
@@ -66,15 +66,11 @@ export default function Entete({ page, bandeau }) {
       {bandeau && (
         <div className="bandeau">
           <div>
-            <p className="bandeau-surtitre">{bandeau.surtitre}</p>
+            {bandeau.surtitre && <p className="bandeau-surtitre">{bandeau.surtitre}</p>}
             <h1>{bandeau.titre}</h1>
             {bandeau.description && <p className="bandeau-description">{bandeau.description}</p>}
           </div>
-          {bandeau.lien && (
-            <a className="bandeau-lien" href={bandeau.lien.href}>
-              {bandeau.lien.texte} <Icone><path d="M5 12h14M13 6l6 6-6 6" /></Icone>
-            </a>
-          )}
+          {bandeau.action && <div className="bandeau-action">{bandeau.action}</div>}
         </div>
       )}
     </>

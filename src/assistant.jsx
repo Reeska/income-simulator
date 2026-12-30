@@ -7,7 +7,6 @@ import Pied from "./components/Pied.jsx";
 createRoot(document.getElementById("root")).render(
   <div className="app">
     <Entete page="assistant" bandeau={{
-      surtitre: "Avec une IA",
       titre: "Faites les calculs avec votre assistant IA",
       description: "Claude, ChatGPT, Le Chat ou Cursor : branchez Tedori comme serveur MCP.",
     }} />

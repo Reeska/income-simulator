@@ -13,6 +13,7 @@ import ChoixFoyer from "./ChoixFoyer.jsx";
 import EquivalentCdi from "./EquivalentCdi.jsx";
 import Pied from "./Pied.jsx";
 import Reinitialiser from "./Reinitialiser.jsx";
+import Partager from "./Partager.jsx";
 
 const STORE = stockageSalaire();
 
@@ -44,10 +45,9 @@ export default function PageCdi() {
   return (
     <div className="app">
       <Entete page="cdi" bandeau={{
-        surtitre: "Depuis un salaire",
         titre: "Quel TJM pour remplacer votre salaire\u202f?",
         description: "CDI, CDD… : le TJM qui vous laisse le même net après impôt, avantages compris.",
-        lien: { href: "simulateur.html", texte: "Vous connaissez votre TJM\u202f? Comparez les statuts" },
+        action: <Partager mode="salaire" />,
       }} />
 
       <main className="layout">

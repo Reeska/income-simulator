@@ -137,3 +137,35 @@ export function effacerSaisies(mode: "simulateur" | "salaire", base: Pick<Storag
     if (cle?.startsWith(PREFIX) && cle.startsWith(PREFIX + "cdi") === (mode === "salaire")) base.removeItem(cle);
   }
 }
+
+// ── Partage d'une simulation ──
+// Le lien porte les saisies enregistrées du mode, dans le fragment (jamais envoyé au serveur).
+export type Mode = "simulateur" | "salaire";
+type StockageComplet = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem"> | null;
+
+// Noms (sans préfixe) des saisies enregistrées pour un mode
+function saisiesDuMode(mode: Mode, base: NonNullable<StockageComplet>): string[] {
+  return Array.from({ length: base.length }, (_, i) => base.key(i) ?? "")
+    .filter(c => c.startsWith(PREFIX) && c.startsWith(PREFIX + "cdi") === (mode === "salaire"))
+    .map(c => c.slice(PREFIX.length));
+}
+
+export function lienPartage(mode: Mode, adresse: string, base: StockageComplet = globalThis.localStorage ?? null): string {
+  const saisies = base ? saisiesDuMode(mode, base).sort().map(n => [n, base.getItem(PREFIX + n) ?? ""]) : [];
+  return `${adresse}#${new URLSearchParams([["partage", mode], ...saisies])}`;
+}
+
+// À l'ouverture d'un lien partagé : remplace les saisies du mode par celles du lien, après accord
+// si le visiteur en avait. Renvoie true si le fragment était un lien de partage, repris ou non.
+export function reprendrePartage(mode: Mode, fragment: string, confirmer: () => boolean, base: StockageComplet = globalThis.localStorage ?? null): boolean {
+  const recu = new URLSearchParams(fragment.replace(/^#/, ""));
+  if (recu.get("partage") !== mode) return false;
+  if (!base || (saisiesDuMode(mode, base).length > 0 && !confirmer())) return true;
+  effacerSaisies(mode, base);
+  for (const [nom, valeur] of recu) {
+    // Seules les saisies connues de ce mode sont écrites ; les valeurs sont validées à la lecture
+    const connue = Object.hasOwn(REGLES, nom.replace(/^cdi\./, "")) && nom.startsWith("cdi") === (mode === "salaire");
+    if (connue) base.setItem(PREFIX + nom, valeur);
+  }
+  return true;
+}

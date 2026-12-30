@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { cotisationsSalarie, netCdi, netCdiPour, avantagesAnnuels, joursTravailles, detailFreelance, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
 import { calcIR, abattementFrais } from "../src/lib/calculs";
-import { chargerParams, ecrire, stockageSalaire, lienSimulateur, reprendreDuLien, SANS_EXEMPLE, effacerSaisies } from "../src/lib/storage";
+import { chargerParams, ecrire, stockageSalaire, lienSimulateur, reprendreDuLien, SANS_EXEMPLE, effacerSaisies, lienPartage, reprendrePartage } from "../src/lib/storage";
 import { PLAFOND_MICRO } from "../src/lib/bareme2027";
 import { simuler, netComparable, motifExclusion } from "../src/lib/simulation";
 
@@ -222,5 +222,37 @@ describe("réinitialisation des saisies", () => {
     const salaire = stockage();
     effacerSaisies("salaire", salaire);
     expect([...salaire.d.keys()]).toEqual(["income-simulator:tjm", "income-simulator:sal", "tedori-theme"]);
+  });
+});
+
+describe("partage d'une simulation", () => {
+  const stockage = (entrees = []) => {
+    const d = new Map(entrees);
+    return { d, get length() { return d.size; }, key: i => [...d.keys()][i] ?? null, getItem: k => d.get(k) ?? null, setItem: (k, v) => d.set(k, v), removeItem: k => d.delete(k) };
+  };
+  const jamais = () => { throw new Error("aucune confirmation attendue"); };
+  const auteur = () => stockage([["income-simulator:cdiBrut", "45000"], ["income-simulator:cdi.loyer", "500"], ["income-simulator:tjm", "600"]]);
+  const fragment = mode => new URL(lienPartage(mode, "https://exemple.test/page", auteur())).hash;
+
+  it("ne porte que les saisies du mode et les restitue à l'identique", () => {
+    expect(fragment("simulateur")).toBe("#partage=simulateur&tjm=600");
+    const visiteur = stockage();
+    expect(reprendrePartage("salaire", fragment("salaire"), jamais, visiteur)).toBe(true);
+    expect(Object.fromEntries(visiteur.d)).toEqual({ "income-simulator:cdiBrut": "45000", "income-simulator:cdi.loyer": "500" });
+  });
+
+  it("ne remplace des saisies existantes qu'avec l'accord du visiteur", () => {
+    const visiteur = stockage([["income-simulator:tjm", "400"], ["income-simulator:loyer", "900"]]);
+    expect(reprendrePartage("simulateur", fragment("simulateur"), () => false, visiteur)).toBe(true);
+    expect(visiteur.d.get("income-simulator:tjm")).toBe("400");
+    reprendrePartage("simulateur", fragment("simulateur"), () => true, visiteur);
+    expect(Object.fromEntries(visiteur.d)).toEqual({ "income-simulator:tjm": "600" });
+  });
+
+  it("ignore les autres fragments et les clés inconnues", () => {
+    const visiteur = stockage();
+    expect(reprendrePartage("salaire", fragment("simulateur"), jamais, visiteur)).toBe(false);
+    reprendrePartage("simulateur", "#partage=simulateur&autre=1&cdiBrut=2&constructor=3", jamais, visiteur);
+    expect(visiteur.d.size).toBe(0);
   });
 });
