@@ -3,13 +3,15 @@ import { describe, it, expect } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import worker from "../worker/index";
 
-const URL_MCP = "https://tedori.swinv.com/mcp";
+const URL_MCP = "https://tedori.reeska.dev/mcp";
+// Ancienne adresse, encore configurée chez les assistants déjà branchés
+const ANCIENNE_URL_MCP = "https://tedori.swinv.com/mcp";
 const viaWorker = async (url: string | URL, init?: RequestInit) => worker.fetch(new Request(url, init));
 
 describe("Worker", () => {
-  it("sert les outils MCP sur /mcp", async () => {
+  it.each([URL_MCP, ANCIENNE_URL_MCP])("sert les outils MCP sur %s", async url => {
     const client = new Client({ name: "test", version: "1.0.0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(URL_MCP), { fetch: viaWorker }));
+    await client.connect(new StreamableHTTPClientTransport(new URL(url), { fetch: viaWorker }));
     const { tools } = await client.listTools();
     expect(tools.map(t => t.name).sort()).toEqual(["balayer", "hypotheses", "simuler", "tjm_equivalent"]);
     const r = await client.callTool({ name: "simuler", arguments: { chiffreAffairesAnnuel: 60000 } });
@@ -27,6 +29,6 @@ describe("Worker", () => {
   });
 
   it("répond 404 ailleurs", async () => {
-    expect((await viaWorker("https://tedori.swinv.com/inconnu")).status).toBe(404);
+    expect((await viaWorker("https://tedori.reeska.dev/inconnu")).status).toBe(404);
   });
 });

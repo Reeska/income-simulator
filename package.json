@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build --mode github-pages",
-    "preview": "vite preview --mode github-pages",
+    "build": "vite build",
+    "preview": "vite preview",
     "mcp": "tsx mcp/stdio.ts",
     "test": "vitest run",
     "lint": "eslint .",

@@ -1,6 +1,6 @@
 # Tedori
 
-[tedori.swinv.com](https://tedori.swinv.com/) · *手取り, « ce qui reste en main » en japonais.*
+[tedori.reeska.dev](https://tedori.reeska.dev/) · *手取り, « ce qui reste en main » en japonais.*
 
 Simulateur de revenu net pour freelance : compare **SASU à l'IR**, **EURL à l'IR**, **micro-entreprise BNC** et **SASU à l'IS** (PFU ou barème progressif, le plus avantageux est choisi automatiquement).
 
@@ -69,14 +69,15 @@ Le serveur tourne sur la machine et n'envoie rien en ligne ; les montants saisis
 
 ## Déploiement
 
-Chaque push sur `main` déclenche le workflow GitHub Actions (`.github/workflows/deploy.yml`) : lint, typage et tests, puis deux publications depuis le même code.
+Chaque push sur `main` déclenche le workflow GitHub Actions (`.github/workflows/deploy.yml`) : lint, typage, tests et build, puis publication du site et du serveur MCP sur Cloudflare Workers (`cf deploy`, configuré par `cloudflare.config.ts`), à l'adresse `tedori.reeska.dev`.
 
-- **GitHub Pages** (site seul) : `npm run build`, sous `/income-simulator/`. Réglage à faire une fois : Settings → Pages → Source : **GitHub Actions**.
-- **Cloudflare Workers** (site et serveur MCP, sur `tedori.swinv.com`) : `cf deploy`, configuré par `cloudflare.config.ts`. Réglage à faire une fois : les secrets `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` dans Settings → Secrets and variables → Actions.
+Réglage à faire une fois : les secrets `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` dans Settings → Secrets and variables → Actions. Le jeton doit avoir accès aux zones `reeska.dev` et `swinv.com`.
+
+L'ancienne adresse `tedori.swinv.com` est servie par le même Worker, pour les assistants déjà branchés sur son `/mcp`.
 
 Pour déployer sur Cloudflare à la main : `npx cf auth login`, puis `npm run deploy:cloudflare`.
 
-Le serveur MCP en ligne (`https://tedori.swinv.com/mcp`) est public et sans authentification : quiconque connaît l'adresse peut l'appeler. Les montants envoyés transitent par Cloudflare ; le Worker ne les enregistre pas et les journaux sont désactivés.
+Le serveur MCP en ligne (`https://tedori.reeska.dev/mcp`) est public et sans authentification : quiconque connaît l'adresse peut l'appeler. Les montants envoyés transitent par Cloudflare ; le Worker ne les enregistre pas et les journaux sont désactivés.
 
 ## Licence
 

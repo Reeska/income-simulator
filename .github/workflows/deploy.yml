@@ -9,11 +9,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: deploy
   cancel-in-progress: true
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -26,26 +26,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
-        with:
-          path: dist
 
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
-
-  # Site et serveur MCP sur tedori.swinv.com, après les mêmes contrôles (job build)
+  # Site et serveur MCP sur tedori.reeska.dev, après les mêmes contrôles (job verify)
   cloudflare:
-    needs: build
+    needs: verify
     # workflow_dispatch peut être lancé sur une autre branche : seule main est publiée
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

@@ -4,7 +4,7 @@ import { CONVENTIONS } from "./simulation";
 import type { Convention } from "./simulation";
 
 // Persistance des saisies dans le localStorage, avec validation à la lecture.
-// Les clés sont préfixées : le localStorage est partagé par tout le domaine *.github.io.
+// Les clés sont préfixées : elles sont déjà enregistrées ainsi chez les visiteurs.
 const PREFIX = "income-simulator:";
 
 export const SITUATIONS = ["seul", "couple", "isole"] as const;
