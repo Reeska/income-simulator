@@ -11,7 +11,6 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "build:cloudflare": "cf build",
     "deploy:cloudflare": "npm run lint && npm run typecheck && npm test && cf deploy"
   },
   "dependencies": {
