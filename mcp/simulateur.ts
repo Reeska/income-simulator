@@ -9,7 +9,7 @@ import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";
 import type { Convention } from "../src/lib/simulation";
 import { SITUATIONS } from "../src/lib/storage";
 import { HYPOTHESES } from "../src/lib/hypotheses";
-import { netCdiPour, tjmEquivalents, avantagesAnnuels, joursFacturables } from "../src/lib/cdi";
+import { netCdiPour, tjmEquivalents, avantagesAnnuels, joursTravailles } from "../src/lib/cdi";
 import { MUTUELLE_FREELANCE, TITRES_PAR_AN } from "../src/lib/bareme2027";
 import { pctFr } from "../src/lib/format";
 
@@ -65,7 +65,7 @@ export const schemaTjmEquivalent = z.strictObject(champs).omit({ chiffreAffaires
   mutuelleFreelanceMensuelle: z.number().min(0).max(2000).optional().describe(`Mutuelle santé que la personne paiera en freelance, en euros PAR MOIS (${MUTUELLE_FREELANCE} si omis, 0 si aucune). Ce n'est pas la ligne de la fiche de paie actuelle. Ne pas la compter aussi dans chargesMensuelles`),
   joursRTT: z.number().min(0).max(100).default(0).describe("Jours de RTT PAR AN du poste actuel"),
   joursCongesSupplementaires: z.number().min(0).max(100).default(0).describe("Congés du poste actuel au-delà des 5 semaines légales, en jours PAR AN"),
-  joursFactures: z.number().int().min(1).max(366).optional().describe("Jours facturés par an en freelance. Si omis : 200 moins les RTT et congés supplémentaires"),
+  joursFactures: z.number().int().min(1).max(366).optional().describe("Jours facturés par an en freelance. Si omis : 227 (jours ouvrés moins les congés légaux) moins les RTT et congés supplémentaires"),
   primeRisquePourcent: montant(100, "Majoration facultative du TJM en %, pour compenser la protection du salariat (chômage, prévoyance, intercontrats)"),
 });
 
@@ -228,7 +228,7 @@ export function outilBalayer({ parametre, de, a, points, ...base }: z.output<typ
 export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
   const saisie = saisieDe(s);
   const mutuelle = s.mutuelleFreelanceMensuelle ?? MUTUELLE_FREELANCE;
-  const jours = s.joursFactures ?? Math.round(joursFacturables({ rtt: s.joursRTT, congesSup: s.joursCongesSupplementaires }));
+  const jours = s.joursFactures ?? Math.round(joursTravailles({ rtt: s.joursRTT, congesSup: s.joursCongesSupplementaires }));
   if (jours < 1) throw new Error("Aucun jour facturé : vérifier joursRTT et joursCongesSupplementaires, ou donner joursFactures.");
   const avantages = avantagesAnnuels({
     titreValeur: s.titreRestaurantValeur, titrePart: s.titreRestaurantPartEmployeurPourcent / 100,
@@ -246,7 +246,7 @@ export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
     "À net égal, le freelance n'a ni congés payés ni assurance chômage, et a une protection sociale plus faible : le dire avec le TJM.",
   ];
   if (s.mutuelleFreelanceMensuelle === undefined) alertes.push(`Mutuelle freelance supposée à ${MUTUELLE_FREELANCE} € par mois : la faire confirmer.`);
-  if (s.joursFactures === undefined) alertes.push(`${jours} jours facturés supposés (maladie, prospection et intercontrats déduits) : à confirmer.`);
+  if (s.joursFactures === undefined) alertes.push(`${jours} jours facturés supposés (seuls les congés et les RTT sont déduits, ni maladie, ni prospection, ni intercontrats) : à confirmer.`);
   if (saisie.charges === 0) alertes.push("Aucune charge professionnelle comptée (comptable, assurance, matériel) : le TJM est un minimum.");
   if (saisie.cesu * 12 > PLAFOND_CESU) alertes.push(ALERTE_CESU);
   if (saisie.autresRev > 0) alertes.push("autresRevenusAnnuels ne doit pas contenir le salaire comparé.");

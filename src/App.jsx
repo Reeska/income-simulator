@@ -17,6 +17,8 @@ import { lignesDetail } from "./components/lignes.js";
 import Entete from "./components/Entete.jsx";
 import ChoixFoyer from "./components/ChoixFoyer.jsx";
 import Pied from "./components/Pied.jsx";
+import Reinitialiser from "./components/Reinitialiser.jsx";
+import Partager from "./components/Partager.jsx";
 
 export default function Simulator() {
   const [init] = useState(chargerParams);
@@ -88,10 +90,9 @@ export default function Simulator() {
 
       <div className="app">
         <Entete page="simulateur" bandeau={{
-          surtitre: "Simulateur · depuis un TJM",
           titre: "Quel statut vous laisse le plus\u202f?",
           description: "Votre TJM et votre situation, puis votre net dans les quatre statuts et le meilleur choix.",
-          lien: { href: "equivalent-cdi.html", texte: "Vous êtes salarié\u202f? Trouvez le TJM équivalent" },
+          action: <Partager mode="simulateur" />,
         }} />
         <SyntheseMini synthese={synthese} variante="mobile" />
 
@@ -264,6 +265,7 @@ export default function Simulator() {
               </div>
               </div>
             </section>
+            <Reinitialiser mode="simulateur" />
           </aside>
 
           {/* ── Résultats ── */}

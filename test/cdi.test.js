@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { cotisationsSalarie, netCdi, netCdiPour, avantagesAnnuels, joursTravailles, joursFacturables, detailFreelance, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
+import { cotisationsSalarie, netCdi, netCdiPour, avantagesAnnuels, joursTravailles, detailFreelance, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
 import { calcIR, abattementFrais } from "../src/lib/calculs";
-import { chargerParams, ecrire, stockageSalaire, lienSimulateur, reprendreDuLien, SANS_EXEMPLE } from "../src/lib/storage";
+import { chargerParams, ecrire, stockageSalaire, lienSimulateur, reprendreDuLien, SANS_EXEMPLE, effacerSaisies, lienPartage, reprendrePartage } from "../src/lib/storage";
 import { PLAFOND_MICRO } from "../src/lib/bareme2027";
 import { simuler, netComparable, motifExclusion } from "../src/lib/simulation";
 
@@ -111,7 +111,7 @@ describe("tjmEquivalents", () => {
 describe("page Équivalent CDI", () => {
   const vide = { getItem: () => null, setItem: () => {} };
   it("ne préremplit que les jours facturés et la mutuelle du freelance", () => {
-    expect(chargerParams(vide, SANS_EXEMPLE)).toMatchObject({ tjm: 0, jours: 200, chargesMois: 0, loyer: 0, cesu: 0, frais: 0, salaireMois: 0, cdiBrut: 0 });
+    expect(chargerParams(vide, SANS_EXEMPLE)).toMatchObject({ tjm: 0, jours: 227, chargesMois: 0, loyer: 0, cesu: 0, frais: 0, salaireMois: 0, cdiBrut: 0 });
     expect(chargerParams(vide)).toMatchObject({ tjm: 530, jours: 200, chargesMois: 600, loyer: 700, cesu: 100 });
     expect(chargerParams(undefined, SANS_EXEMPLE).cdiMutuelle).toBe(80);
     expect(chargerParams({ getItem: k => (k.endsWith("cdiMutuelle") ? "0" : null) }, SANS_EXEMPLE).cdiMutuelle).toBe(0);
@@ -160,14 +160,6 @@ describe("joursTravailles", () => {
   });
 });
 
-describe("joursFacturables", () => {
-  it("part de 200 jours, réduits par les RTT et les congés supplémentaires", () => {
-    expect(joursFacturables()).toBe(200);
-    expect(joursFacturables({ rtt: 9, congesSup: 2 })).toBe(189);
-    expect(joursFacturables({ rtt: 400 })).toBe(0);
-  });
-});
-
 describe("ancien total « Avantages »", () => {
   it("n'est pas repris, pour ne pas compter la mutuelle deux fois", () => {
     const ancien = { getItem: k => (k === "income-simulator:cdiAvantages" ? "2500" : null) };
@@ -204,14 +196,88 @@ describe("lien vers le simulateur", () => {
     const saisie = chargerParams(stockageSalaire(base), SANS_EXEMPLE);
     const lien = lienSimulateur(saisie, 287, 218);
     expect(chargerParams(base).tjm).toBe(530); // rien n'est écrit avant l'ouverture du lien
-    expect(reprendreDuLien(lien.slice(lien.indexOf("#")), base)).toBe(true);
+    expect(reprendreDuLien(lien.slice(lien.indexOf("#")), () => { throw new Error("aucune confirmation attendue"); }, base)).toBe(true);
     expect(chargerParams(base)).toMatchObject({ tjm: 287, jours: 218, ca: 287 * 218, chargesMois: 0, loyer: 0, cesu: 0 });
   });
 
   it("ignore un autre fragment d'adresse", () => {
     const base = memoire();
-    expect(reprendreDuLien("#h-detail", base)).toBe(false);
-    expect(reprendreDuLien("#tjm=1", base)).toBe(false);
+    expect(reprendreDuLien("#h-detail", () => true, base)).toBe(false);
+    expect(reprendreDuLien("#tjm=1", () => true, base)).toBe(false);
     expect(chargerParams(base).tjm).toBe(530);
+  });
+});
+
+describe("lien vers le simulateur quand des saisies existent", () => {
+  const memoire = entrees => {
+    const d = new Map(entrees);
+    return { d, getItem: k => d.get(k) ?? null, setItem: (k, v) => d.set(k, v) };
+  };
+  const lien = "#depuis=salaire&tjm=287&salMois=0";
+
+  it("ne remplace une saisie différente qu'avec l'accord du visiteur", () => {
+    for (const entree of [["income-simulator:tjm", "600"], ["income-simulator:sal", "24000"]]) {
+      const base = memoire([entree]);
+      expect(reprendreDuLien(lien, () => false, base)).toBe(true);
+      expect(Object.fromEntries(base.d)).toEqual(Object.fromEntries([entree]));
+      reprendreDuLien(lien, () => true, base);
+      expect(base.d.get("income-simulator:tjm")).toBe("287");
+    }
+  });
+
+  it("ne demande rien quand le lien ne change aucune saisie", () => {
+    const base = memoire([["income-simulator:tjm", "287"], ["income-simulator:frais", "50"]]);
+    let demandes = 0;
+    reprendreDuLien(lien, () => { demandes++; return true; }, base);
+    expect(demandes).toBe(0);
+  });
+});
+
+describe("réinitialisation des saisies", () => {
+  const stockage = () => {
+    const d = new Map([["income-simulator:tjm", "600"], ["income-simulator:sal", "1000"], ["income-simulator:cdiBrut", "45000"], ["income-simulator:cdi.loyer", "500"], ["tedori-theme", "sombre"]]);
+    return { d, get length() { return d.size; }, key: i => [...d.keys()][i] ?? null, removeItem: k => d.delete(k) };
+  };
+
+  it("n'efface que le mode demandé et garde le thème", () => {
+    const simulateur = stockage();
+    effacerSaisies("simulateur", simulateur);
+    expect([...simulateur.d.keys()]).toEqual(["income-simulator:cdiBrut", "income-simulator:cdi.loyer", "tedori-theme"]);
+
+    const salaire = stockage();
+    effacerSaisies("salaire", salaire);
+    expect([...salaire.d.keys()]).toEqual(["income-simulator:tjm", "income-simulator:sal", "tedori-theme"]);
+  });
+});
+
+describe("partage d'une simulation", () => {
+  const stockage = (entrees = []) => {
+    const d = new Map(entrees);
+    return { d, get length() { return d.size; }, key: i => [...d.keys()][i] ?? null, getItem: k => d.get(k) ?? null, setItem: (k, v) => d.set(k, v), removeItem: k => d.delete(k) };
+  };
+  const jamais = () => { throw new Error("aucune confirmation attendue"); };
+  const auteur = () => stockage([["income-simulator:cdiBrut", "45000"], ["income-simulator:cdi.loyer", "500"], ["income-simulator:tjm", "600"]]);
+  const fragment = mode => new URL(lienPartage(mode, "https://exemple.test/page", auteur())).hash;
+
+  it("ne porte que les saisies du mode et les restitue à l'identique", () => {
+    expect(fragment("simulateur")).toBe("#partage=simulateur&tjm=600");
+    const visiteur = stockage();
+    expect(reprendrePartage("salaire", fragment("salaire"), jamais, visiteur)).toBe(true);
+    expect(Object.fromEntries(visiteur.d)).toEqual({ "income-simulator:cdiBrut": "45000", "income-simulator:cdi.loyer": "500" });
+  });
+
+  it("ne remplace des saisies existantes qu'avec l'accord du visiteur", () => {
+    const visiteur = stockage([["income-simulator:tjm", "400"], ["income-simulator:loyer", "900"]]);
+    expect(reprendrePartage("simulateur", fragment("simulateur"), () => false, visiteur)).toBe(true);
+    expect(visiteur.d.get("income-simulator:tjm")).toBe("400");
+    reprendrePartage("simulateur", fragment("simulateur"), () => true, visiteur);
+    expect(Object.fromEntries(visiteur.d)).toEqual({ "income-simulator:tjm": "600" });
+  });
+
+  it("ignore les autres fragments et les clés inconnues", () => {
+    const visiteur = stockage();
+    expect(reprendrePartage("salaire", fragment("simulateur"), jamais, visiteur)).toBe(false);
+    reprendrePartage("simulateur", "#partage=simulateur&autre=1&cdiBrut=2&constructor=3", jamais, visiteur);
+    expect(visiteur.d.size).toBe(0);
   });
 });

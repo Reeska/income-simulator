@@ -98,16 +98,26 @@ a { color: var(--accent); }
 }
 .theme-toggle:hover { background: var(--fill); }
 
-/* Bandeau de page : où l'on est, et l'autre parcours */
+/* Bandeau de page : où l'on est, et à droite le partage de toute la simulation */
 .bandeau {
   max-width: 1320px; margin: 0 auto; padding: 1.75rem 2rem 0;
-  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 2rem;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 2rem;
 }
+/* Le texte prend la place qui reste et passe à la ligne : l'action garde la même place à toutes les largeurs */
+.bandeau > div:first-child { flex: 1; min-width: 0; }
 .bandeau-surtitre, .surtitre { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .bandeau h1 { font-family: var(--font-display); font-weight: 600; font-size: 2.1rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.3rem 0; }
 .bandeau-description { color: var(--ink-2); }
-.bandeau-lien { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; font-weight: 600; text-decoration: none; }
-.bandeau-lien:hover { text-decoration: underline; }
+.bandeau-action { flex: none; margin-top: 0.3rem; }
+
+/* Sur ordinateur, le titre respire : autant d'air entre la gélule et le titre qu'entre la phrase et les cartes */
+@media (min-width: 960px) {
+  .bandeau { padding-top: 3rem; }
+  .bandeau h1 { font-size: 2.35rem; margin: 0 0 0.6rem; }
+  .bandeau-description { font-size: 1.05rem; margin: 0; }
+  .bandeau-action { margin-top: 0; }
+  .bandeau ~ .layout { padding-top: 3rem; }
+}
 
 /* Sur tablette et mobile, la gélule prend toute la largeur, en trois parts égales */
 @media (max-width: 959px) {
@@ -117,6 +127,18 @@ a { color: var(--accent); }
   .modes a { padding: 0 0.4rem; font-size: 0.85rem; }
   .bandeau { padding: 1.25rem 1rem 0; }
   .bandeau h1 { font-size: 1.6rem; }
+}
+
+/* Sur mobile, le titre et le partage en icône : la mention s'ouvre au toucher, contre le bouton */
+@media (max-width: 639px) {
+  .bandeau { gap: 0.75rem; padding-bottom: 1rem; }
+  .bandeau-surtitre, .bandeau-description { display: none; }
+  .bandeau h1 { font-size: 1.3rem; margin: 0; }
+  .bandeau-action { margin-top: 0; }
+  .partager-suite { display: none; }
+  .bandeau .partager-texte, .bandeau .partager-mention { display: none; }
+  .bandeau .partager-action-icone { width: 44px; padding: 0; justify-content: center; }
+  .bandeau .partager-action-icone svg { width: 24px; height: 24px; flex: none; }
 }
 @media (max-width: 640px) {
   .nav-long, .tagline-suite { display: none; }
@@ -341,6 +363,21 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
 .cdi-sous-lignes { padding: 0.35rem 0 0 1rem; }
 button.lien { background: none; border: 0; padding: 0; font: inherit; font-size: 0.85rem; color: var(--accent); text-decoration: underline; cursor: pointer; display: block; }
 .cdi-intro { margin: 0 0 0.9rem; }
+.partager { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+/* width 0 + min-width 100 % : la mention prend la largeur du bouton sans l'élargir */
+.partager-mention { width: 0; min-width: 100%; font-size: 0.75rem; line-height: 1.35; color: var(--muted); text-align: center; }
+.partager .btn-principal { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 1.1rem; border: none; border-radius: 10px; background: var(--accent-fill); color: #fff; font: inherit; font-size: 0.9rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.partager .btn-principal:hover { filter: brightness(1.08); }
+/* Le message de copie s'ouvre sous le bouton, sans pousser le bandeau */
+.partager [role="status"]:not(:empty) { position: absolute; z-index: 70; top: calc(100% + 0.5rem); right: 0; width: min(20rem, calc(100vw - 2rem)); padding: 0.75rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgb(15 23 42 / 0.12); font-size: 0.8rem; color: var(--ink-2); }
+.partager .partager-confirmer { width: 100%; justify-content: center; margin-top: 0.6rem; }
+.partager input { width: 100%; margin-top: 0.5rem; padding: 0.5rem; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.8rem; }
+.reinitialiser { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; font-size: 0.85rem; color: var(--muted); }
+.reinitialiser p { flex: 1 1 100%; }
+.reinitialiser .btn-discret { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.25rem; border: none; background: none; color: var(--muted); font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; }
+.reinitialiser .btn-discret:hover { color: var(--ink); text-decoration: underline; }
+.reinitialiser .btn-secondaire { min-height: 44px; padding: 0 1.1rem; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.reinitialiser .btn-secondaire:hover { background: var(--fill); color: var(--ink); }
 .cdi-manques { margin: 0 0 0.9rem; }
 .cdi-manques ul { margin: 0.3rem 0 0 1.1rem; }
 .cdi-avance { margin-top: 1rem; }

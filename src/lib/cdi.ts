@@ -1,5 +1,5 @@
 // Équivalent CDI : le net d'un salarié, puis le chiffre d'affaires freelance qui donne le même net.
-import { PASS, COTIS_SALARIE, PLAFOND_MICRO, TITRES_PAR_AN, JOURS_OUVRES, JOURS_CONGES, JOURS_NON_FACTURES } from "./bareme2027";
+import { PASS, COTIS_SALARIE, PLAFOND_MICRO, TITRES_PAR_AN, JOURS_OUVRES, JOURS_CONGES } from "./bareme2027";
 import { abattementFrais, irActivite } from "./calculs";
 import type { Foyer } from "./calculs";
 import { construireColonnes, nomColonne } from "./colonnes";
@@ -80,11 +80,6 @@ const CA_MAX = 1e7;
 // Jours travaillés du poste actuel
 export function joursTravailles({ rtt = 0, congesSup = 0 } = {}) {
   return Math.max(0, JOURS_OUVRES - JOURS_CONGES - Math.max(0, rtt || 0) - Math.max(0, congesSup || 0));
-}
-
-// Valeur de départ des jours facturés en freelance : les RTT et congés du poste actuel la réduisent
-export function joursFacturables(temps: { rtt?: number; congesSup?: number } = {}) {
-  return Math.max(0, joursTravailles(temps) - JOURS_NON_FACTURES);
 }
 
 // Avantages d'un poste salarié, à l'année. Seule la part des titres-restaurant payée par l'employeur est perdue

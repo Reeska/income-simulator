@@ -1,8 +1,8 @@
 // Page « Équivalent CDI » : le parcours inverse du simulateur, d'un salaire vers un TJM.
 // Ses réglages lui sont propres : saisir un TJM dans le simulateur ne change rien ici, et inversement.
 import { useMemo, useState } from "react";
-import { avantagesAnnuels, joursFacturables } from "../lib/cdi";
-import { JOURS_OUVRES, JOURS_CONGES, JOURS_NON_FACTURES, TITRES_PAR_AN, MUTUELLE_FREELANCE } from "../lib/bareme2027";
+import { avantagesAnnuels, joursTravailles } from "../lib/cdi";
+import { JOURS_OUVRES, JOURS_CONGES, TITRES_PAR_AN, MUTUELLE_FREELANCE } from "../lib/bareme2027";
 import { partsFoyer, PLAFOND_CESU, TAUX_PS_PATRI, TAUX_PS_PRO } from "../lib/calculs";
 import { fmt, pctFr } from "../lib/format";
 import { HYPOTHESES } from "../lib/hypotheses";
@@ -12,6 +12,8 @@ import Entete from "./Entete.jsx";
 import ChoixFoyer from "./ChoixFoyer.jsx";
 import EquivalentCdi from "./EquivalentCdi.jsx";
 import Pied from "./Pied.jsx";
+import Reinitialiser from "./Reinitialiser.jsx";
+import Partager from "./Partager.jsx";
 
 const STORE = stockageSalaire();
 
@@ -27,7 +29,7 @@ export default function PageCdi() {
   };
 
   // Tant que rien n'est saisi, les jours facturés se déduisent du temps de travail actuel
-  const joursCalcules = joursFacturables({ rtt: p.cdiRtt, congesSup: p.cdiConges });
+  const joursCalcules = joursTravailles({ rtt: p.cdiRtt, congesSup: p.cdiConges });
   const jours = p.cdiJours < 0 ? joursCalcules : p.cdiJours;
 
   const saisie = useMemo(() => ({
@@ -43,10 +45,9 @@ export default function PageCdi() {
   return (
     <div className="app">
       <Entete page="cdi" bandeau={{
-        surtitre: "Depuis un salaire",
         titre: "Quel TJM pour remplacer votre salaire\u202f?",
         description: "CDI, CDD… : le TJM qui vous laisse le même net après impôt, avantages compris.",
-        lien: { href: "simulateur.html", texte: "Vous connaissez votre TJM\u202f? Comparez les statuts" },
+        action: <Partager mode="salaire" />,
       }} />
 
       <main className="layout">
@@ -88,7 +89,7 @@ export default function PageCdi() {
             <CardHead icone="societe" numero={3} titre="En freelance" id="h-freelance">Votre future activité</CardHead>
             <div className="card-body">
               <Field label="Jours facturés par an" value={jours} prefix="#" suffix="j / an" placeholder="ex. 200" onChange={maj("cdiJours")}
-                hint={`${JOURS_OUVRES} jours ouvrés − ${JOURS_CONGES} de congés − vos RTT et congés en plus − ${JOURS_NON_FACTURES} de maladie, prospection et intercontrats = ${joursCalcules}`} />
+                hint={`${JOURS_OUVRES} jours ouvrés − ${JOURS_CONGES} de congés − vos RTT et congés en plus = ${joursCalcules}. Retirez-en la maladie, la prospection et les intercontrats que vous prévoyez`} />
               {p.cdiJours >= 0 && p.cdiJours !== joursCalcules && (
                 <button type="button" className="lien cdi-intro" onClick={() => maj("cdiJours")(-1)}>Revenir à {joursCalcules} jours</button>
               )}
@@ -129,6 +130,7 @@ export default function PageCdi() {
               </details>
             </div>
           </section>
+          <Reinitialiser mode="salaire" />
         </aside>
 
         <div className="results">

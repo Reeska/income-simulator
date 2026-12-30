@@ -1,5 +1,5 @@
 import { partsFoyer } from "./calculs";
-import { JOURS_OUVRES, JOURS_CONGES, JOURS_NON_FACTURES, MUTUELLE_FREELANCE } from "./bareme2027";
+import { JOURS_OUVRES, JOURS_CONGES, MUTUELLE_FREELANCE } from "./bareme2027";
 import { CONVENTIONS } from "./simulation";
 import type { Convention } from "./simulation";
 
@@ -72,10 +72,23 @@ export function lienSimulateur(
   return `simulateur.html#${new URLSearchParams([["depuis", ORIGINE], ...CLES_DU_LIEN.map(c => [c, String(valeurs[c])])])}`;
 }
 
-// À l'ouverture du simulateur : enregistre la saisie portée par le lien. Les valeurs sont validées à la lecture
-export function reprendreDuLien(fragment: string, store: Stockage = stockage()): boolean {
+// Anciennes clés annuelles, encore reprises tant que la clé mensuelle n'est pas enregistrée
+const ANCIENNES_CLES: Partial<Record<(typeof CLES_DU_LIEN)[number], string>> = { salMois: "sal", chargesMois: "charges" };
+
+// À l'ouverture du simulateur : enregistre la saisie portée par le lien, après accord si une saisie enregistrée
+// devait changer. Renvoie true si le fragment était un tel lien, repris ou non. Les valeurs sont validées à la lecture
+export function reprendreDuLien(fragment: string, confirmer: () => boolean, store: Stockage = stockage()): boolean {
   const recu = new URLSearchParams(fragment.replace(/^#/, ""));
   if (recu.get("depuis") !== ORIGINE) return false;
+  const ecraserait = CLES_DU_LIEN.some(cle => {
+    const v = recu.get(cle);
+    if (v === null) return false;
+    const enregistree = store?.getItem(PREFIX + cle);
+    if (enregistree != null) return enregistree !== v;
+    const ancienne = ANCIENNES_CLES[cle];
+    return ancienne !== undefined && store?.getItem(PREFIX + ancienne) != null;
+  });
+  if (ecraserait && !confirmer()) return true;
   for (const cle of CLES_DU_LIEN) {
     const v = recu.get(cle);
     if (v !== null) ecrire(cle, v, store);
@@ -86,7 +99,7 @@ export function reprendreDuLien(fragment: string, store: Stockage = stockage()):
 // Valeurs d'exemple du simulateur tant que rien n'est saisi
 const EXEMPLE = { tjm: 530, jours: 200, ca: 95400, charges: 7200, loyer: 700, cesu: 100 };
 // La page « Équivalent CDI » ne préremplit aucun montant ; seuls les jours partent d'une valeur usuelle en freelance
-export const SANS_EXEMPLE: typeof EXEMPLE = { tjm: 0, jours: JOURS_OUVRES - JOURS_CONGES - JOURS_NON_FACTURES, ca: 0, charges: 0, loyer: 0, cesu: 0 };
+export const SANS_EXEMPLE: typeof EXEMPLE = { tjm: 0, jours: JOURS_OUVRES - JOURS_CONGES, ca: 0, charges: 0, loyer: 0, cesu: 0 };
 
 export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMPLE = EXEMPLE) {
   const situation = lire("situation", "seul", store) as SituationStockee;
@@ -126,4 +139,46 @@ export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMP
     parts:       lire("parts", partsFoyer(situation, enfants, alternes), store),
     tauxPS:      lire("tauxPS", 0.186, store),
   };
+}
+
+// Efface du navigateur les saisies d'un mode, sans toucher à celles de l'autre ni au choix du thème.
+// Les clés de la page salaire commencent toutes par « cdi » ; les autres sont celles du simulateur.
+export function effacerSaisies(mode: "simulateur" | "salaire", base: Pick<Storage, "length" | "key" | "removeItem"> | null = globalThis.localStorage ?? null): void {
+  if (!base) return;
+  const cles = Array.from({ length: base.length }, (_, i) => base.key(i));
+  for (const cle of cles) {
+    if (cle?.startsWith(PREFIX) && cle.startsWith(PREFIX + "cdi") === (mode === "salaire")) base.removeItem(cle);
+  }
+}
+
+// ── Partage d'une simulation ──
+// Le lien porte les saisies enregistrées du mode, dans le fragment (jamais envoyé au serveur).
+export type Mode = "simulateur" | "salaire";
+type StockageComplet = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem"> | null;
+
+// Noms (sans préfixe) des saisies enregistrées pour un mode
+function saisiesDuMode(mode: Mode, base: NonNullable<StockageComplet>): string[] {
+  return Array.from({ length: base.length }, (_, i) => base.key(i) ?? "")
+    .filter(c => c.startsWith(PREFIX) && c.startsWith(PREFIX + "cdi") === (mode === "salaire"))
+    .map(c => c.slice(PREFIX.length));
+}
+
+export function lienPartage(mode: Mode, adresse: string, base: StockageComplet = globalThis.localStorage ?? null): string {
+  const saisies = base ? saisiesDuMode(mode, base).sort().map(n => [n, base.getItem(PREFIX + n) ?? ""]) : [];
+  return `${adresse}#${new URLSearchParams([["partage", mode], ...saisies])}`;
+}
+
+// À l'ouverture d'un lien partagé : remplace les saisies du mode par celles du lien, après accord
+// si le visiteur en avait. Renvoie true si le fragment était un lien de partage, repris ou non.
+export function reprendrePartage(mode: Mode, fragment: string, confirmer: () => boolean, base: StockageComplet = globalThis.localStorage ?? null): boolean {
+  const recu = new URLSearchParams(fragment.replace(/^#/, ""));
+  if (recu.get("partage") !== mode) return false;
+  if (!base || (saisiesDuMode(mode, base).length > 0 && !confirmer())) return true;
+  effacerSaisies(mode, base);
+  for (const [nom, valeur] of recu) {
+    // Seules les saisies connues de ce mode sont écrites ; les valeurs sont validées à la lecture
+    const connue = Object.hasOwn(REGLES, nom.replace(/^cdi\./, "")) && nom.startsWith("cdi") === (mode === "salaire");
+    if (connue) base.setItem(PREFIX + nom, valeur);
+  }
+  return true;
 }

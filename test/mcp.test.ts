@@ -55,7 +55,7 @@ describe("serveur MCP", () => {
 
   it("tjm_equivalent déduit les jours et les avantages du poste actuel", async () => {
     const r = (await appeler("tjm_equivalent", { salaireBrutAnnuelCDI: 45000, joursRTT: 9, titreRestaurantValeur: 10, interessementAnnuel: 500 })).json();
-    expect(r.saisieRetenue).toMatchObject({ joursFactures: 191, mutuelleFreelanceMensuelle: 80 });
+    expect(r.saisieRetenue).toMatchObject({ joursFactures: 218, mutuelleFreelanceMensuelle: 80 });
     expect(r.cdi.avantagesEtMutuelle).toBe(990 + 500 + 960);
     const saisi = (await appeler("tjm_equivalent", { salaireBrutAnnuelCDI: 45000, joursFactures: 200, mutuelleFreelanceMensuelle: 0 })).json();
     expect(saisi.saisieRetenue).toMatchObject({ joursFactures: 200, mutuelleFreelanceMensuelle: 0 });

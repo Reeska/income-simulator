@@ -4,10 +4,10 @@ import type { Saisie } from "./simulation";
 import { construireColonnes, synthetiser, principalDe } from "./colonnes";
 import { avantagesAnnuels, netCdiPour, tjmEquivalents } from "./cdi";
 import { TAUX_PS_PATRI } from "./calculs";
-import { MUTUELLE_FREELANCE } from "./bareme2027";
+import { MUTUELLE_FREELANCE, JOURS_OUVRES, JOURS_CONGES } from "./bareme2027";
 
 export const EXEMPLE_TJM = { tjm: 550, jours: 200, chargesMois: 300 };
-export const EXEMPLE_SALAIRE = { brut: 50000, jours: 200, chargesMois: 300 };
+export const EXEMPLE_SALAIRE = { brut: 50000, jours: JOURS_OUVRES - JOURS_CONGES, chargesMois: 300 };
 
 // Personne seule, sans autre revenu ni option de société
 const foyerSeul = (chargesMois: number): Omit<Saisie, "ca"> => ({
