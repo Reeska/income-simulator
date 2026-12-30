@@ -77,3 +77,7 @@ Chaque push sur `main` déclenche le workflow GitHub Actions (`.github/workflows
 Pour déployer sur Cloudflare à la main : `npx cf auth login`, puis `npm run deploy:cloudflare`.
 
 Le serveur MCP en ligne (`https://tedori.swinv.com/mcp`) est public et sans authentification : quiconque connaît l'adresse peut l'appeler. Les montants envoyés transitent par Cloudflare ; le Worker ne les enregistre pas et les journaux sont désactivés.
+
+## Licence
+
+[MIT](LICENSE).
