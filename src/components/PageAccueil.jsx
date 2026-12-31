@@ -71,8 +71,8 @@ export default function PageAccueil() {
             <h1>Combien vous <span className="insecable">restera-t-il,</span> vraiment&#8239;?</h1>
             <p className="accueil-intro">Tedori calcule votre net disponible dans chaque statut, après impôt, cotisations et prélèvements, et vous dit lequel vous laisse le plus.</p>
             <div className="accueil-actions">
-              <a className="bouton bouton-principal" href="simulateur.html">Simuler depuis mon TJM {fleche}</a>
-              <a className="bouton" href="equivalent-cdi.html">Je suis salarié : quel TJM viser&#8239;?</a>
+              <a className="bouton bouton-principal" href="depuis-tjm.html">Simuler depuis mon TJM {fleche}</a>
+              <a className="bouton" href="depuis-salaire.html">Je suis salarié : quel TJM viser&#8239;?</a>
             </div>
             <ul className="accueil-garanties">
               <li>{coche}Gratuit et sans compte</li>
@@ -88,10 +88,10 @@ export default function PageAccueil() {
             <h2 id="h-modes">Trois façons de commencer</h2>
             <p className="accueil-section-intro">Le même moteur de calcul, selon ce que vous connaissez déjà.</p>
             <div className="mode-cartes">
-              <CarteMode id="simulateur" href="simulateur.html" titre="Depuis un TJM" action="Ouvrir le simulateur"
+              <CarteMode id="simulateur" href="depuis-tjm.html" titre="Depuis un TJM" action="Ouvrir le simulateur"
                 texte="Vous facturez déjà, ou une mission se profile : comparez SASU IR, EURL IR, micro BNC et SASU IS."
                 exemple={tjm.meilleur && <><small>{fmt(tjm.tjm)} × {tjm.jours} jours</small>{fmt(tjm.meilleur.netMensuel)} net / mois en {tjm.meilleur.nom}</>} />
-              <CarteMode id="cdi" href="equivalent-cdi.html" titre="Depuis un salaire" action="Calculer mon TJM"
+              <CarteMode id="cdi" href="depuis-salaire.html" titre="Depuis un salaire" action="Calculer mon TJM"
                 texte="Vous êtes salarié et pensez à vous mettre à votre compte : trouvez le TJM qui vous laisse autant, avantages compris."
                 exemple={salaire.meilleur && <><small>{fmt(salaire.brut)} brut par an</small>TJM de {fmt(salaire.meilleur.tjm)} à net égal en {salaire.meilleur.nom}</>} />
               <CarteMode id="assistant" href="assistant.html" titre="Avec votre IA" action="Connecter mon assistant"

@@ -70,7 +70,7 @@ export function lienSimulateur(
     enfants: p.enfants, alternes: p.alternes, parts: p.parts, convention: p.convention, tauxPS: p.tauxPS,
     depassementPonctuel: "non",
   };
-  return `simulateur.html#${new URLSearchParams([["depuis", ORIGINE], ...CLES_DU_LIEN.map(c => [c, String(valeurs[c])])])}`;
+  return `depuis-tjm.html#${new URLSearchParams([["depuis", ORIGINE], ...CLES_DU_LIEN.map(c => [c, String(valeurs[c])])])}`;
 }
 
 // Anciennes clés annuelles, encore reprises tant que la clé mensuelle n'est pas enregistrée

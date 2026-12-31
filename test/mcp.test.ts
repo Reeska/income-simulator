@@ -53,7 +53,7 @@ describe("serveur MCP", () => {
       autresRevenusAnnuels: 20000, revenusEtrangersAnnuels: 3000, situation: "couple", enfants: 2, enfantsAlternes: 1, parts: 4,
       tauxPrelevementsSociaux: 0.097, depassementPonctuel: true,
     })).json();
-    expect(r.lienPartage).toMatch(/^https:\/\/tedori\.reeska\.dev\/simulateur#partage=simulateur&/);
+    expect(r.lienPartage).toMatch(/^https:\/\/tedori\.reeska\.dev\/depuis-tjm#partage=simulateur&/);
     expect(ouvrir(r.lienPartage)).toMatchObject({
       tjm: 0, jours: 0, ca: 80000.5, chargesMois: 250.75, salaireMois: 1500, loyer: 0, frais: 120, cesu: 50, autresRev: 20000, revEtrangers: 3000,
       situation: "couple", enfants: 2, alternes: 1, parts: 4, convention: "gratuite", tauxPS: 0.097, depassementPonctuel: true,

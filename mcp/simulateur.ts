@@ -167,7 +167,7 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[], s: Sit
 
 // Lien qui rouvre la même simulation sur le site
 function lienDe(site: string, s: Situation, tjm: number, jours: number, parts: number, convention: Convention): string {
-  return lienPartageSimulateur(`${site}/simulateur`, {
+  return lienPartageSimulateur(`${site}/depuis-tjm`, {
     // Quand seul le CA est connu, le TJM et les jours à 0 laissent le site le reprendre tel quel
     tjm, jours, ca: s.chiffreAffairesAnnuel,
     chargesMois: s.chargesMensuelles, loyer: s.loyerMensuel, frais: s.fraisOccupationMensuels, cesu: s.cesuMensuel,
