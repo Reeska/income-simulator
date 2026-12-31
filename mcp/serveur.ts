@@ -9,7 +9,7 @@ const LECTURE_SEULE = { readOnlyHint: true, openWorldHint: false };
 // site : adresse du site vers lequel pointent les liens de partage
 export function creerServeur(site: string = SITE): McpServer {
   const serveur = new McpServer(
-    { name: "income-simulator", version: "1.0.0" },
+    { name: "tedori", version: "1.0.0" },
     { instructions: "Simulateur de revenu net d'un freelance en France (SASU IR, EURL IR, micro BNC, SASU IS). Ne calcule rien toi-même : reprends les montants renvoyés, avec leur année de barème, les exclusions, les alertes et les hypothèses contestées." },
   );
 

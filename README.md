@@ -49,7 +49,7 @@ Le simulateur peut être interrogé par un assistant compatible MCP. Le serveur 
 Brancher Claude Code, après `npm install` (remplacer `<dépôt>` par le chemin absolu) :
 
 ```bash
-claude mcp add --scope user income-simulator -- <dépôt>/node_modules/.bin/tsx <dépôt>/mcp/stdio.ts
+claude mcp add --scope user tedori -- <dépôt>/node_modules/.bin/tsx <dépôt>/mcp/stdio.ts
 ```
 
 Pour le chat de Claude Desktop, ajouter dans `claude_desktop_config.json` (chemin de Node donné par `which node`, l'application ne lisant pas le `PATH` du terminal) :
@@ -57,7 +57,7 @@ Pour le chat de Claude Desktop, ajouter dans `claude_desktop_config.json` (chemi
 ```json
 {
   "mcpServers": {
-    "income-simulator": {
+    "tedori": {
       "command": "<chemin de node>",
       "args": ["<dépôt>/node_modules/tsx/dist/cli.mjs", "<dépôt>/mcp/stdio.ts"]
     }

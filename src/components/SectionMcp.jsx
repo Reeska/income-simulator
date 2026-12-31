@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 const URL_MCP = "https://tedori.reeska.dev/mcp";
-const COMMANDE = `claude mcp add --transport http --scope user income-simulator ${URL_MCP}`;
+const COMMANDE = `claude mcp add --transport http --scope user tedori ${URL_MCP}`;
 
 const Copiable = ({ texte, libelle }) => {
   const [copie, setCopie] = useState(false);
