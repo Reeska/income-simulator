@@ -45,13 +45,14 @@ export function lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer,
       motifs[i] === "tresorerie" ? cellule(moins(-c.r.tresorerie), "deficit") : cellule(null)),
     ligne("tmi", "TMI", c => cellule(pct(c.r.tmi), "gold")),
     ...(tousRevenus.some(n => n !== null) ? [
-      { section: "Avec vos autres revenus" },
+      // apresNet : en vue mobile, ce total se lit après le « Net / an » qu'il complète
+      { section: "Avec vos autres revenus", apresNet: true },
       ligne("tousRevenus", "Net tous revenus compris / an", (c, i) => cellule(tousRevenus[i] === null ? null : fmt(tousRevenus[i]), undefined, tousRevenus[i] === null ? null : [
         { label: "Net du statut", value: fmt(c.comparable) },
         { label: "Autres revenus saisis", value: `+ ${fmt(autresRev)}` },
         { label: "IR dû aux autres revenus", value: moins(c.r.irSansActivite), red: true },
         { label: "Net tous revenus compris", value: fmt(tousRevenus[i]), bold: true },
-      ])),
+      ]), { apresNet: true }),
     ] : []),
   ].filter(Boolean);
 }

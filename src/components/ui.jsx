@@ -228,6 +228,31 @@ export const DetailMobile = ({ cols, principal, motifs, lignes }) => {
   if (!c) return null;
   const i = cols.indexOf(c);
   const ecart = principal && c !== principal && !motifs[i] ? c.comparable - principal.comparable : null;
+  const rendre = l => {
+    if (l.section) return <li key={l.section} className="dm-section">{l.section}</li>;
+    const { texte, detail, classe } = l.cellules[i];
+    if (texte === null) return null;
+    const rang = <><span className="dm-label">{l.label}</span><span className={`dm-val${classe === "red" || classe === "deficit" ? " neg" : ""}${/\d/.test(texte) ? "" : " long"}`}>{texte}</span></>;
+    return (
+      <li key={l.key} className="dm-ligne">
+        {detail ? (
+          <details key={c.key}>
+            <summary className="dm-rang">{rang}</summary>
+            <div className="dm-detail">
+              {detail.map((d, n) => (
+                <span key={n} className={`tip-line${d.sub ? " sub" : ""}${d.bold ? " bold" : ""}`}>
+                  <span>{d.label}</span><span className={`v${d.red ? " red" : ""}`}>{d.value}</span>
+                </span>
+              ))}
+            </div>
+          </details>
+        ) : <div className="dm-rang">{rang}</div>}
+      </li>
+    );
+  };
+  // Après le net : seulement si le statut affiché y a une valeur, pour ne pas laisser un titre seul
+  const apres = lignes.filter(l => l.apresNet);
+  const suite = apres.some(l => !l.section && l.cellules[i].texte !== null) ? apres : [];
   return (
     <div className="detail-mobile">
       <div className="chips" role="group" aria-label="Statut affiché">
@@ -242,34 +267,14 @@ export const DetailMobile = ({ cols, principal, motifs, lignes }) => {
         </p>
       )}
       <ul>
-        {lignes.map(l => {
-          if (l.section) return <li key={l.section} className="dm-section">{l.section}</li>;
-          const { texte, detail, classe } = l.cellules[i];
-          if (texte === null) return null;
-          const rang = <><span className="dm-label">{l.label}</span><span className={`dm-val${classe === "red" || classe === "deficit" ? " neg" : ""}${/\d/.test(texte) ? "" : " long"}`}>{texte}</span></>;
-          return (
-            <li key={l.key} className="dm-ligne">
-              {detail ? (
-                <details key={c.key}>
-                  <summary className="dm-rang">{rang}</summary>
-                  <div className="dm-detail">
-                    {detail.map((d, n) => (
-                      <span key={n} className={`tip-line${d.sub ? " sub" : ""}${d.bold ? " bold" : ""}`}>
-                        <span>{d.label}</span><span className={`v${d.red ? " red" : ""}`}>{d.value}</span>
-                      </span>
-                    ))}
-                  </div>
-                </details>
-              ) : <div className="dm-rang">{rang}</div>}
-            </li>
-          );
-        })}
+        {lignes.filter(l => !l.apresNet).map(rendre)}
         <li className="dm-ligne dm-total">
           <div className="dm-rang">
             <span className="dm-label">Net / an<small>≈ {fmt(c.comparable / 12)} / mois</small></span>
             <span className="dm-val">{fmt(c.comparable)}{ecart !== null && <small className={ecart >= 0 ? "pos" : "neg"}>{ecart >= 0 ? "+" : "−"} {fmt(Math.abs(ecart))} vs {nomColonne(principal)}</small>}</span>
           </div>
         </li>
+        {suite.map(rendre)}
       </ul>
     </div>
   );

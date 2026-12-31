@@ -291,15 +291,10 @@ export default function Simulator() {
 
           {autresRev > 0 && (
             <div className="info-note">
-              <strong>Impôt sur vos autres revenus : {fmt(sim.sasu.irSansActivite)} / an</strong>, quel que soit le statut, hors prélèvements sociaux et crédits d'impôt. Il n'est pas déduit du net affiché.<br />
-              IR affiché = impôt <strong>dû à l'activité</strong> : IR avec autres revenus et activité, moins IR sur les seuls autres revenus ({fmt(autresRev)}). La TMI reste celle du foyer.
-            </div>
-          )}
-
-          {netComplet !== null && (
-            <div className="info-note">
-              <strong>Net tous revenus compris : {fmt(netComplet)} / an</strong>, soit {fmt(netComplet / 12)} / mois, en {nomColonne(principal)} : net du statut, plus vos autres revenus, moins leur impôt.<br />
-              Vos autres revenus y comptent pour le montant saisi, après abattement et avant prélèvements sociaux : ce que vous touchez réellement peut différer.{revEtrangers > 0 && " Vos revenus étrangers n'y sont pas comptés, faute de connaître l'impôt payé à l'étranger."}
+              {netComplet !== null && <><strong>Net tous revenus compris : {fmt(netComplet)} / an</strong> ({fmt(netComplet / 12)} / mois) en {nomColonne(principal)}, avec vos {fmt(autresRev)} d'autres revenus.<br /></>}
+              <strong>Impôt sur vos autres revenus : {fmt(sim.sasu.irSansActivite)} / an</strong>{netComplet === null ? ", non déduit du net affiché" : ", déduit de ce total mais pas des nets par statut"}. L'impôt affiché par statut est celui <strong>dû à l'activité</strong> ; la TMI reste celle du foyer.
+              {" "}Prélèvements sociaux et crédits d'impôt sur ces revenus ne sont pas comptés{netComplet !== null && ", et leur montant est celui saisi, après abattement"}.
+              {netComplet !== null && revEtrangers > 0 && " Vos revenus étrangers ne sont pas dans ce total, faute de connaître l'impôt payé à l'étranger."}
             </div>
           )}
 
