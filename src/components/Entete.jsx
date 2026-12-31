@@ -48,11 +48,14 @@ export default function Entete({ page, bandeau }) {
             </span>
           </a>
           <div className="topbar-actions">
+            {/* Sur mobile, l'action de la page (partager) vit dans l'en-tête, en icône à côté du thème */}
+            {bandeau?.action && <div className="entete-action">{bandeau.action}</div>}
             <BoutonTheme />
           </div>
         </div>
       </header>
-      {/* Les trois modes, en gélule sous l'en-tête, alignée sur le contenu de la page */}
+      {/* Les trois modes, en gélule sous l'en-tête, alignée sur le contenu de la page.
+          Hors mobile, l'action de la page (partager) se place au bout de cette ligne. */}
       <div className="modes-rangee">
         <nav className="modes" aria-label="Modes">
           {PAGES.map(p => (
@@ -62,6 +65,7 @@ export default function Entete({ page, bandeau }) {
             </a>
           ))}
         </nav>
+        {bandeau?.action && <div className="modes-action">{bandeau.action}</div>}
       </div>
       {bandeau && (
         <div className="bandeau">
@@ -70,7 +74,6 @@ export default function Entete({ page, bandeau }) {
             <h1>{bandeau.titre}</h1>
             {bandeau.description && <p className="bandeau-description">{bandeau.description}</p>}
           </div>
-          {bandeau.action && <div className="bandeau-action">{bandeau.action}</div>}
         </div>
       )}
     </>

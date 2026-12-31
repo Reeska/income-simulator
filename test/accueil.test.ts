@@ -50,16 +50,16 @@ describe("exemples de l'accueil", () => {
 
 describe("navigation", () => {
   it("relie les trois modes, le simulateur hors de la racine", () => {
-    expect(PAGES.map(p => p.href)).toEqual(["simulateur.html", "equivalent-cdi.html", "assistant.html"]);
+    expect(PAGES.map(p => p.href)).toEqual(["depuis-tjm.html", "depuis-salaire.html", "assistant.html"]);
   });
 
   it("envoie vers le simulateur le lien de la page salaire", () => {
     const lien = lienSimulateur(chargerParams(undefined, SANS_EXEMPLE), 300, 200);
-    expect(lien.startsWith("simulateur.html#depuis=salaire&")).toBe(true);
+    expect(lien.startsWith("depuis-tjm.html#depuis=salaire&")).toBe(true);
   });
 
   it("redirige vers le simulateur un ancien lien arrivé à la racine", () => {
-    expect(redirectionAncienLien("#depuis=salaire&tjm=300")).toBe("simulateur.html#depuis=salaire&tjm=300");
+    expect(redirectionAncienLien("#depuis=salaire&tjm=300")).toBe("depuis-tjm.html#depuis=salaire&tjm=300");
     expect(redirectionAncienLien("")).toBeNull();
     expect(redirectionAncienLien("#h-modes")).toBeNull();
   });
@@ -103,11 +103,20 @@ describe("thème", () => {
 describe("polices", () => {
   const lire = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), "utf-8");
 
-  it.each(["index.html", "simulateur.html", "assistant.html", "equivalent-cdi.html"])("sont hébergées et préchargées sur %s", page => {
+  it.each(["index.html", "depuis-tjm.html", "assistant.html", "depuis-salaire.html"])("sont hébergées et préchargées sur %s", page => {
     const html = lire(page);
     expect(html).not.toMatch(/fonts\.(googleapis|gstatic)/);
     const fichiers = [...html.matchAll(/rel="preload" href="\/([^"]+\.woff2)"/g)].map(m => m[1]!);
     expect(fichiers).toHaveLength(2);
     for (const f of fichiers) expect(existsSync(fileURLToPath(new URL(`../${f}`, import.meta.url)))).toBe(true);
+  });
+});
+
+describe("anciennes adresses", () => {
+  const regles = readFileSync(new URL("../public/_redirects", import.meta.url), "utf8").split("\n").filter(l => l.startsWith("/"));
+
+  it.each([["/simulateur", "/depuis-tjm"], ["/equivalent-cdi", "/depuis-salaire"]])("redirigent %s vers %s, avec ou sans .html", (avant, apres) => {
+    expect(regles).toContain(`${avant} ${apres} 301`);
+    expect(regles).toContain(`${avant}.html ${apres} 301`);
   });
 });

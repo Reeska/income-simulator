@@ -4,6 +4,7 @@ import {
   TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET, COTIS_MICRO, TAUX_PS_PATRI, PFU, PFU_IR,
   IS_PLAFOND, IS_TAUX_REDUIT, IS_TAUX_NORMAL,
 } from "./calculs";
+import type { Situation } from "./calculs";
 import { fmt, pctFr } from "./format";
 import type { LigneDetail } from "./format";
 import { motifExclusion, netComparable } from "./simulation";
@@ -19,7 +20,7 @@ export interface Colonne {
   hypothese?: boolean;
   // champs communs à tous les régimes
   r: {
-    disponible: number; ir: number; irFoyer: number; revenuFiscal: number; tmi: number;
+    disponible: number; ir: number; irFoyer: number; irSansActivite: number; revenuFiscal: number; tmi: number;
     psFoncier?: number; tresorerie?: number; depassePlafond?: boolean; depassementTolere?: boolean; sansActivite?: boolean;
   };
   // net comparable entre régimes : en micro, les charges d'exploitation sont payées sur le net
@@ -123,6 +124,14 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
       recus: recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), salaireNet: sasuIS_best.salaireNet },
   ];
   return base.map(c => ({ ...c, comparable: netComparable(c.key, c.r.disponible, charges) }));
+}
+
+// Net du statut + autres revenus du foyer − leur impôt. null en couple (les autres revenus peuvent être ceux du
+// conjoint), sans autres revenus, ou si le scénario n'est pas réalisable. Les revenus étrangers, saisis avant
+// impôt étranger, n'y sont pas comptés.
+export function netTousRevenus(c: Colonne, autresRev: number, situation: Situation): number | null {
+  if (situation === "couple" || autresRev <= 0 || motifExclusion(c.r)) return null;
+  return c.comparable + autresRev - c.r.irSansActivite;
 }
 
 // ── Synthèse : le meilleur choix, lisible d'un coup d'œil ─────────────────

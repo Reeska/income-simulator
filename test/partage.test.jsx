@@ -17,14 +17,36 @@ beforeAll(() => {
 });
 
 describe("bandeau des pages de mode", () => {
-  it("met l'action à droite du titre", () => {
+  it("place aussi l'action au bout de la ligne de la gélule, pour l'ordinateur", () => {
     const html = renderToStaticMarkup(
-      <Entete page="simulateur" bandeau={{ surtitre: "S", titre: "Titre", action: <Partager mode="simulateur" /> }} />,
+      <Entete page="simulateur" bandeau={{ titre: "Titre", action: <Partager mode="simulateur" /> }} />,
     );
-    const bandeau = html.slice(html.indexOf('class="bandeau"'));
-    expect(bandeau).toContain('class="bandeau-action"');
-    expect(bandeau.indexOf("<h1>Titre</h1>")).toBeLessThan(bandeau.indexOf("bandeau-action"));
-    expect(bandeau).toContain("Partager<span class=\"partager-suite\"> ma simulation</span>");
+    const rangee = html.slice(html.indexOf('class="modes-rangee"'), html.indexOf('class="bandeau"'));
+    expect(rangee.indexOf("</nav>")).toBeLessThan(rangee.indexOf('class="modes-action"'));
+    expect(rangee).toContain("<span class=\"partager-texte\">Partager</span>");
+  });
+
+  it("n'ajoute rien à la ligne de la gélule sans action", () => {
+    const html = renderToStaticMarkup(<Entete page="accueil" />);
+    expect(html).not.toContain("modes-action");
+  });
+
+  it("met l'action dans l'en-tête, pour le mobile, et plus dans le bandeau", () => {
+    const html = renderToStaticMarkup(
+      <Entete page="simulateur" bandeau={{ titre: "Titre", action: <Partager mode="simulateur" /> }} />,
+    );
+    const entete = html.slice(html.indexOf('class="topbar-actions"'), html.indexOf("</header>"));
+    expect(entete.indexOf('class="entete-action"')).toBeLessThan(entete.indexOf("theme-toggle"));
+    expect(html.slice(html.indexOf('class="bandeau"'))).not.toContain("partager");
+  });
+
+  it("donne un titre distinct à chaque fenêtre de partage", () => {
+    const html = renderToStaticMarkup(
+      <Entete page="simulateur" bandeau={{ titre: "Titre", action: <Partager mode="simulateur" /> }} />,
+    );
+    const ids = [...html.matchAll(/<h2 id="([^"]+)"/g)].map(m => m[1]);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
   });
 
   it("n'a plus de lien vers l'autre mode", () => {
@@ -56,9 +78,21 @@ describe("bandeau des pages de mode", () => {
 });
 
 describe("bouton partager", () => {
-  it("prévient sous le bouton, avant le clic, que le lien contient les saisies", () => {
+  it("ouvre une fenêtre avec l'avertissement, le lien, « Copier le lien » et un bouton pour fermer", () => {
     const html = renderToStaticMarkup(<Partager mode="salaire" />);
-    expect(html.indexOf("</button>")).toBeLessThan(html.indexOf("Le lien contient les données du formulaire"));
+    const fenetre = html.slice(html.indexOf("<dialog"), html.indexOf("</dialog>"));
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(fenetre).toContain("<h2");
+    expect(fenetre).toContain("toutes les données du formulaire, montants compris");
+    expect(fenetre).toContain('readonly=""');
+    expect(fenetre).toContain('aria-label="Fermer"');
+    expect(fenetre).toContain("Copier le lien");
+  });
+
+  it("n'affiche plus la mention en permanence sous le bouton", () => {
+    const html = renderToStaticMarkup(<Partager mode="simulateur" />);
+    expect(html.slice(0, html.indexOf("<dialog"))).not.toMatch(/données du formulaire/);
+    expect(html).not.toContain("partager-mention");
   });
 });
 

@@ -53,7 +53,7 @@ describe("serveur MCP", () => {
       autresRevenusAnnuels: 20000, revenusEtrangersAnnuels: 3000, situation: "couple", enfants: 2, enfantsAlternes: 1, parts: 4,
       tauxPrelevementsSociaux: 0.097, depassementPonctuel: true,
     })).json();
-    expect(r.lienPartage).toMatch(/^https:\/\/tedori\.reeska\.dev\/simulateur#partage=simulateur&/);
+    expect(r.lienPartage).toMatch(/^https:\/\/tedori\.reeska\.dev\/depuis-tjm#partage=simulateur&/);
     expect(ouvrir(r.lienPartage)).toMatchObject({
       tjm: 0, jours: 0, ca: 80000.5, chargesMois: 250.75, salaireMois: 1500, loyer: 0, frais: 120, cesu: 50, autresRev: 20000, revEtrangers: 3000,
       situation: "couple", enfants: 2, alternes: 1, parts: 4, convention: "gratuite", tauxPS: 0.097, depassementPonctuel: true,
@@ -79,6 +79,16 @@ describe("serveur MCP", () => {
     for (const saisie of [{}, { tjm: 600 }, { joursFactures: 200 }, { tjm: 600, joursFactures: 200, chiffreAffairesAnnuel: 90000 }]) {
       expect((await appeler("simuler", saisie)).erreur, JSON.stringify(saisie)).toBe(true);
     }
+  });
+
+  it("donne les mêmes totaux que le site quand il y a d'autres revenus, sauf en couple", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 70000, autresRevenusAnnuels: 30000 })).json();
+    expect(r.impotSurAutresRevenus).toBeGreaterThan(0);
+    for (const s of r.statuts.filter((s: { exclu: string | null }) => !s.exclu)) {
+      expect(Math.abs(s.netTousRevenusAnnuel - (s.netAnnuel + 30000 - r.impotSurAutresRevenus)), s.id).toBeLessThanOrEqual(1);
+    }
+    const couple = (await appeler("simuler", { chiffreAffairesAnnuel: 70000, autresRevenusAnnuels: 30000, situation: "couple" })).json();
+    expect(couple.statuts.every((s: object) => !("netTousRevenusAnnuel" in s))).toBe(true);
   });
 
   it("ne classe ni l'hypothèse à 0 % ni la micro au-delà du plafond", async () => {

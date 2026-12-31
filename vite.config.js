@@ -6,5 +6,5 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode === "test" ? [] : [cloudflare()])],
   // Quatre pages : l'accueil, le simulateur, l'équivalent CDI et le mode d'emploi du serveur MCP (« mcp » est pris par le serveur)
-  environments: { client: { build: { rollupOptions: { input: ["index.html", "simulateur.html", "assistant.html", "equivalent-cdi.html"] } } } },
+  environments: { client: { build: { rollupOptions: { input: ["index.html", "depuis-tjm.html", "assistant.html", "depuis-salaire.html"] } } } },
 }));

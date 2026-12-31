@@ -46,7 +46,7 @@ export default function PageCdi() {
     <div className="app">
       <Entete page="cdi" bandeau={{
         titre: "Quel TJM pour remplacer votre salaire\u202f?",
-        description: "CDI, CDD… : le TJM qui vous laisse le même net après impôt, avantages compris.",
+        description: "CDI, CDD…\u00a0: le TJM qui vous laisse le même net après impôt, avantages compris.",
         action: <Partager mode="salaire" />,
       }} />
 

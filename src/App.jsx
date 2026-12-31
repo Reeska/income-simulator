@@ -5,7 +5,7 @@ import {
 } from "./lib/calculs";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2027";
 import { fmt, pctFr } from "./lib/format";
-import { construireColonnes, synthetiser, principalDe } from "./lib/colonnes";
+import { construireColonnes, synthetiser, principalDe, nomColonne, netTousRevenus } from "./lib/colonnes";
 import { HYPOTHESES } from "./lib/hypotheses";
 import { simuler, motifExclusion, meilleur } from "./lib/simulation";
 import { TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET } from "./lib/calculs";
@@ -76,6 +76,8 @@ export default function Simulator() {
   const synthese = useMemo(() => synthetiser(cols), [cols]);
   const principal = principalDe(synthese);  // meilleur choix hors hypothèse : référence de la ligne « vs meilleur »
 
+  const netComplet = principal && netTousRevenus(principal, autresRev, foyer.situation);
+
   // Sur mobile, les sections du formulaire se replient ; seule « Activité » est ouverte au départ
   const [ouvert, setOuvert] = useState({ activite: true, foyer: false, societe: false });
   const basculer = cle => () => setOuvert(o => ({ ...o, [cle]: !o[cle] }));
@@ -91,7 +93,7 @@ export default function Simulator() {
       <div className="app">
         <Entete page="simulateur" bandeau={{
           titre: "Quel statut vous laisse le plus\u202f?",
-          description: "Votre TJM et votre situation, puis votre net dans les quatre statuts et le meilleur choix.",
+          description: "Indiquez votre chiffre d'affaires, votre situation familiale et vos charges pour comparer votre net en SASU, EURL et micro.",
           action: <Partager mode="simulateur" />,
         }} />
         <SyntheseMini synthese={synthese} variante="mobile" />
@@ -289,7 +291,10 @@ export default function Simulator() {
 
           {autresRev > 0 && (
             <div className="info-note">
-              IR affiché = impôt <strong>dû à l'activité</strong> : IR avec autres revenus et activité, moins IR sur les seuls autres revenus ({fmt(autresRev)}). La TMI reste celle du foyer.
+              {netComplet !== null && <><strong>Net tous revenus compris : {fmt(netComplet)} / an</strong> ({fmt(netComplet / 12)} / mois) en {nomColonne(principal)}, avec vos {fmt(autresRev)} d'autres revenus.<br /></>}
+              <strong>Impôt sur vos autres revenus : {fmt(sim.sasu.irSansActivite)} / an</strong>{netComplet === null ? ", non déduit du net affiché" : ", déduit de ce total mais pas des nets par statut"}. L'impôt affiché par statut est celui <strong>dû à l'activité</strong> ; la TMI reste celle du foyer.
+              {" "}Prélèvements sociaux et crédits d'impôt sur ces revenus ne sont pas comptés{netComplet !== null && ", et leur montant est celui saisi, après abattement"}.
+              {netComplet !== null && revEtrangers > 0 && " Vos revenus étrangers ne sont pas dans ce total, faute de connaître l'impôt payé à l'étranger."}
             </div>
           )}
 

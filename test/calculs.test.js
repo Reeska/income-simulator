@@ -23,7 +23,8 @@ vi.mock("../src/lib/bareme2027", async original => ({
 }));
 import { fmt, pct, irTranches } from "../src/lib/format";
 import { TRANCHES, TAUX_PS_FONCIER } from "../src/lib/calculs";
-import { construireColonnes, synthetiser, nomColonne } from "../src/lib/colonnes";
+import { construireColonnes, synthetiser, nomColonne, netTousRevenus } from "../src/lib/colonnes";
+import { lignesDetail } from "../src/components/lignes.js";
 import { lire, ecrire, chargerParams } from "../src/lib/storage";
 import { simuler, rangDe, netComparable, motifExclusion, classer, meilleur } from "../src/lib/simulation";
 
@@ -193,6 +194,35 @@ describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => 
   it("sans autres revenus, IR imputé = IR du foyer", () => {
     expect(sans.eurl.irSansActivite).toBe(0);
     expect(sans.eurl.ir).toBe(sans.eurl.irFoyer);
+  });
+
+  it("le tableau affiche l'impôt dû aux autres revenus, seulement s'il y en a", () => {
+    const ligne = (sim, autresRev) => {
+      const cols = construireColonnes(sim, { charges: BASE.charges, salaireBrut: 0, tauxPS: 0.186 });
+      return lignesDetail(cols, { ...BASE, autresRev, foyer: sim.foyer, motifs: cols.map(() => null) }).find(l => l.key === "irAutres");
+    };
+    // Le même montant dans toutes les colonnes : il ne dépend pas du statut
+    expect(ligne(avec, 60000).cellules.map(c => c.texte)).toEqual(Array(5).fill(`− ${fmt(calcIR(60000, 1.5))}`));
+    expect(ligne(sans, 0)).toBeUndefined();
+  });
+
+  it("le net tous revenus compris ajoute les autres revenus et retire leur impôt, sauf en couple", () => {
+    const calcule = (saisie, situation) => {
+      const sim = simuler({ ...BASE, tauxPS: 0.186, situation, ...saisie });
+      return construireColonnes(sim, { charges: BASE.charges, salaireBrut: 0, tauxPS: 0.186 })
+        .map(c => [c, netTousRevenus(c, saisie.autresRev, sim.foyer.situation)]);
+    };
+    for (const situation of ["seul", "isole"]) {
+      for (const [c, net] of calcule({ autresRev: 60000, ca: 70000 }, situation)) {
+        expect(net).toBeCloseTo(c.comparable + c.r.ir + 60000 - c.r.irFoyer, 6);
+        expect(net).toBeGreaterThan(c.comparable);
+      }
+    }
+    const nets = (saisie, situation) => calcule(saisie, situation).map(([, n]) => n);
+    expect(nets({ autresRev: 60000 }, "couple")).toEqual(Array(5).fill(null));
+    expect(nets({ autresRev: 0 }, "seul")).toEqual(Array(5).fill(null));
+    // Sans activité, aucun scénario n'est réalisable
+    expect(nets({ autresRev: 60000, ca: 0 }, "seul")).toEqual(Array(5).fill(null));
   });
 
   it("le détail des tranches aboutit à l'IR imputé", () => {
