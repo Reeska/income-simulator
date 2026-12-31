@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { simuler } from "../src/lib/simulation";
+import { chargerParams, reprendrePartage } from "../src/lib/storage";
 
 const chemin = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const client = new Client({ name: "test", version: "1.0.0" });
@@ -33,6 +34,51 @@ describe("serveur MCP", () => {
     expect(net("eurl")).toBe(Math.round(attendu.eurl.disponible));
     expect(net("sasuIS")).toBe(Math.round(attendu.sasuIS_best.disponible));
     expect(net("micro")).toBe(Math.round(attendu.micro.disponible - 7200));
+  });
+
+  // Ouvre le lien comme le fait le site, dans un navigateur vierge
+  const ouvrir = (lien: string) => {
+    const m = new Map<string, string>();
+    const store = {
+      get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null,
+      getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k),
+    };
+    expect(reprendrePartage("simulateur", new URL(lien).hash, () => true, store)).toBe(true);
+    return chargerParams(store);
+  };
+
+  it("donne un lien que le site rouvre avec la même saisie", async () => {
+    const r = (await appeler("simuler", {
+      chiffreAffairesAnnuel: 80000.5, chargesMensuelles: 250.75, salaireBrutMensuel: 1500, fraisOccupationMensuels: 120, cesuMensuel: 50,
+      autresRevenusAnnuels: 20000, revenusEtrangersAnnuels: 3000, situation: "couple", enfants: 2, enfantsAlternes: 1, parts: 4,
+      tauxPrelevementsSociaux: 0.097, depassementPonctuel: true,
+    })).json();
+    expect(r.lienPartage).toMatch(/^https:\/\/tedori\.reeska\.dev\/simulateur#partage=simulateur&/);
+    expect(ouvrir(r.lienPartage)).toMatchObject({
+      tjm: 0, jours: 0, ca: 80000.5, chargesMois: 250.75, salaireMois: 1500, loyer: 0, frais: 120, cesu: 50, autresRev: 20000, revEtrangers: 3000,
+      situation: "couple", enfants: 2, alternes: 1, parts: 4, convention: "gratuite", tauxPS: 0.097, depassementPonctuel: true,
+    });
+  });
+
+  it("n'y laisse aucune valeur d'exemple du site quand seul le CA est donné", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 50000 })).json();
+    expect(ouvrir(r.lienPartage)).toMatchObject({
+      tjm: 0, jours: 0, ca: 50000, chargesMois: 0, loyer: 0, cesu: 0, frais: 0, parts: 1, convention: "aucune", tauxPS: 0.186, depassementPonctuel: false,
+    });
+  });
+
+  it("reporte le TJM et les jours dans le lien, avec le même résultat qu'avec le CA", async () => {
+    const r = (await appeler("simuler", { tjm: 600, joursFactures: 200 })).json();
+    const parCa = (await appeler("simuler", { chiffreAffairesAnnuel: 120000 })).json();
+    expect(r.statuts).toEqual(parCa.statuts);
+    expect(r.saisieRetenue).toMatchObject({ tjm: 600, joursFactures: 200, chiffreAffairesAnnuel: 120000 });
+    expect(ouvrir(r.lienPartage)).toMatchObject({ tjm: 600, jours: 200, ca: 120000 });
+  });
+
+  it("refuse un CA absent, un TJM sans les jours ou un CA qui les contredit", async () => {
+    for (const saisie of [{}, { tjm: 600 }, { joursFactures: 200 }, { tjm: 600, joursFactures: 200, chiffreAffairesAnnuel: 90000 }]) {
+      expect((await appeler("simuler", saisie)).erreur, JSON.stringify(saisie)).toBe(true);
+    }
   });
 
   it("ne classe ni l'hypothèse à 0 % ni la micro au-delà du plafond", async () => {

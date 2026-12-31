@@ -6,7 +6,8 @@ import { creerServeur } from "../mcp/serveur";
 // Une saisie tient en quelques centaines d'octets : inutile d'accepter davantage
 const TAILLE_MAX = 64 * 1024;
 
-const mcp = createMcpHandler(() => creerServeur(), { maxRequestBodySize: TAILLE_MAX });
+// Les liens de partage pointent vers le site servi par ce même Worker (production, préversion ou local)
+const mcp = createMcpHandler(({ requestInfo }) => creerServeur(requestInfo && new URL(requestInfo.url).origin), { maxRequestBodySize: TAILLE_MAX });
 
 export default {
   fetch(request: Request): Promise<Response> | Response {

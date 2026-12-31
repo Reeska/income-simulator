@@ -3,4 +3,5 @@
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { creerServeur } from "./serveur";
 
-serveStdio(creerServeur);
+// TEDORI_SITE : autre adresse pour les liens de partage (par défaut, le site en ligne)
+serveStdio(() => creerServeur(process.env.TEDORI_SITE));

@@ -41,7 +41,7 @@ Les paramètres fiscaux de l'année (barème, plafonds, taux) sont centralisés 
 
 Le simulateur peut être interrogé par un assistant compatible MCP. Le serveur local (stdio) réutilise `src/lib` et propose quatre outils :
 
-- `simuler` : le net de chaque statut pour une situation ;
+- `simuler` : le net de chaque statut pour une situation, avec un lien qui rouvre la simulation sur le site (en local, `TEDORI_SITE` change l'adresse de ce lien) ;
 - `balayer` : faire varier un paramètre (salaire, CA, loyer…) et repérer quand le meilleur statut change ;
 - `tjm_equivalent` : le TJM freelance qui donne le même net qu'un salaire brut (CDI, CDD…) ;
 - `hypotheses` : année du barème, plafonds et limites du modèle.
