@@ -1,12 +1,13 @@
 // Déclaration des outils MCP, indépendante du transport.
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { schemaSimuler, schemaBalayer, schemaTjmEquivalent, outilSimuler, outilBalayer, outilTjmEquivalent, outilHypotheses } from "./simulateur";
+import { schemaSimuler, schemaBalayer, schemaTjmEquivalent, outilSimuler, outilBalayer, outilTjmEquivalent, outilHypotheses, SITE } from "./simulateur";
 
 const reponse = (resultat: object) => ({ content: [{ type: "text" as const, text: JSON.stringify(resultat) }] });
 const LECTURE_SEULE = { readOnlyHint: true, openWorldHint: false };
 
-export function creerServeur(): McpServer {
+// site : adresse du site vers lequel pointent les liens de partage
+export function creerServeur(site: string = SITE): McpServer {
   const serveur = new McpServer(
     { name: "income-simulator", version: "1.0.0" },
     { instructions: "Simulateur de revenu net d'un freelance en France (SASU IR, EURL IR, micro BNC, SASU IS). Ne calcule rien toi-même : reprends les montants renvoyés, avec leur année de barème, les exclusions, les alertes et les hypothèses contestées." },
@@ -14,10 +15,10 @@ export function creerServeur(): McpServer {
 
   serveur.registerTool("simuler", {
     title: "Simuler une situation",
-    description: "Net disponible de chaque statut pour une situation donnée, avec le détail des prélèvements, le meilleur choix et les scénarios exclus (sans net). Attention aux unités : certains montants sont annuels, d'autres mensuels. Un montant non fourni vaut 0. lienPartage rouvre la simulation sur le site : le donner tel quel, en précisant qu'il contient les montants saisis.",
+    description: "Net disponible de chaque statut pour une situation donnée, avec le détail des prélèvements, le meilleur choix et les scénarios exclus (sans net). Attention aux unités : certains montants sont annuels, d'autres mensuels. Un montant non fourni vaut 0. Donner le chiffre d'affaires, ou bien tjm et joursFactures quand la personne les connaît. lienPartage rouvre la simulation sur le site : le donner tel quel, en précisant qu'il contient les données du formulaire (montants, situation du foyer).",
     inputSchema: schemaSimuler,
     annotations: LECTURE_SEULE,
-  }, async saisie => reponse(outilSimuler(saisie)));
+  }, async saisie => reponse(outilSimuler(saisie, site)));
 
   serveur.registerTool("balayer", {
     title: "Faire varier un paramètre",

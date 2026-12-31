@@ -44,7 +44,13 @@ const PARAMETRES_DE_DECISION: readonly string[] = [
   "salaireBrutMensuel", "loyerMensuel", "fraisOccupationMensuels", "cesuMensuel",
 ];
 
-export const schemaSimuler = z.strictObject(champs);
+// simuler accepte le CA, ou le TJM et les jours qui le donnent : le lien de partage les reporte alors sur le site
+export const schemaSimuler = z.strictObject({
+  ...champs,
+  chiffreAffairesAnnuel: champs.chiffreAffairesAnnuel.optional(),
+  tjm: z.number().positive().max(100000).optional().describe("TJM hors taxes en euros, avec joursFactures, à la place de chiffreAffairesAnnuel"),
+  joursFactures: z.number().int().min(1).max(366).optional().describe("Jours facturés PAR AN, avec tjm"),
+});
 export const schemaBalayer = z.strictObject({
   ...champs,
   chiffreAffairesAnnuel: champs.chiffreAffairesAnnuel.optional(),
@@ -69,13 +75,14 @@ export const schemaTjmEquivalent = z.strictObject(champs).omit({ chiffreAffaires
   primeRisquePourcent: montant(100, "Majoration facultative du TJM en %, pour compenser la protection du salariat (chômage, prévoyance, intercontrats)"),
 });
 
-export type Situation = z.output<typeof schemaSimuler>;
+type SaisieSimuler = z.output<typeof schemaSimuler>;
+export type Situation = Omit<SaisieSimuler, "tjm" | "joursFactures" | "chiffreAffairesAnnuel"> & { chiffreAffairesAnnuel: number };
 
 const euros = (n: number) => Math.round(n);
 
 const ALERTE_CESU = `CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`;
 const AVERTISSEMENT = "Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.";
-const PAGE_SIMULATEUR = "https://tedori.reeska.dev/simulateur";
+export const SITE = "https://tedori.reeska.dev";
 const BAREME = { anneeImposition: ANNEE_IMPOSITION, anneeRevenus: ANNEE_REVENUS };
 
 // Traduit les champs des outils en saisie pour src/lib (montants mensuels ramenés à l'année)
@@ -156,10 +163,10 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
 }
 
 // Lien qui rouvre la même simulation sur le site
-function lienDe(s: Situation, parts: number, convention: Convention): string {
-  return lienPartageSimulateur(PAGE_SIMULATEUR, {
-    // Seul le CA est connu : à 0, le TJM et les jours laissent le site le reprendre tel quel
-    tjm: 0, jours: 0, ca: s.chiffreAffairesAnnuel,
+function lienDe(site: string, s: Situation, tjm: number, jours: number, parts: number, convention: Convention): string {
+  return lienPartageSimulateur(`${site}/simulateur`, {
+    // Quand seul le CA est connu, le TJM et les jours à 0 laissent le site le reprendre tel quel
+    tjm, jours, ca: s.chiffreAffairesAnnuel,
     chargesMois: s.chargesMensuelles, loyer: s.loyerMensuel, frais: s.fraisOccupationMensuels, cesu: s.cesuMensuel,
     salMois: s.salaireBrutMensuel, autres: s.autresRevenusAnnuels, etrangers: s.revenusEtrangersAnnuels,
     situation: s.situation, enfants: s.enfants, alternes: s.enfantsAlternes, parts, convention,
@@ -167,15 +174,30 @@ function lienDe(s: Situation, parts: number, convention: Convention): string {
   });
 }
 
-export function outilSimuler(s: Situation) {
+// Le CA retenu : celui donné, ou TJM × jours. Les trois ensemble doivent concorder, le site recalculant le CA
+function chiffreAffaires(ca?: number, tjm?: number, jours?: number): number {
+  if ((tjm === undefined) !== (jours === undefined)) throw new Error("tjm et joursFactures se donnent ensemble.");
+  if (tjm === undefined || jours === undefined) {
+    if (ca === undefined) throw new Error("Donner chiffreAffairesAnnuel, ou tjm et joursFactures.");
+    return ca;
+  }
+  const produit = Math.round(tjm * jours * 100) / 100;
+  if (ca !== undefined && Math.abs(ca - produit) >= 1) {
+    throw new Error(`chiffreAffairesAnnuel (${ca}) ne correspond pas à tjm × joursFactures (${produit}) : ne donner que l'un des deux.`);
+  }
+  return produit;
+}
+
+export function outilSimuler({ tjm, joursFactures, chiffreAffairesAnnuel, ...reste }: SaisieSimuler, site = SITE) {
+  const s: Situation = { ...reste, chiffreAffairesAnnuel: chiffreAffaires(chiffreAffairesAnnuel, tjm, joursFactures) };
   const { cols, meilleur, parts, convention, alertes } = calculer(s);
   // Seuls les scénarios réalisables et sans hypothèse contestée reçoivent un rang
   const classes = cols.filter(c => !c.hypothese && !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
   return {
     meilleur: meilleur ? { nom: nomColonne(meilleur), netAnnuel: euros(meilleur.comparable), netMensuel: euros(meilleur.comparable / 12) } : null,
     statuts: cols.map(c => statut(c, meilleur, classes)),
-    saisieRetenue: { ...s, parts, convention },
-    lienPartage: lienDe(s, parts, convention),
+    saisieRetenue: { ...s, ...(tjm === undefined ? {} : { tjm, joursFactures }), parts, convention },
+    lienPartage: lienDe(site, s, tjm ?? 0, joursFactures ?? 0, parts, convention),
     alertes,
     bareme: BAREME,
     avertissement: AVERTISSEMENT,

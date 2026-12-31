@@ -67,6 +67,20 @@ describe("serveur MCP", () => {
     });
   });
 
+  it("reporte le TJM et les jours dans le lien, avec le même résultat qu'avec le CA", async () => {
+    const r = (await appeler("simuler", { tjm: 600, joursFactures: 200 })).json();
+    const parCa = (await appeler("simuler", { chiffreAffairesAnnuel: 120000 })).json();
+    expect(r.statuts).toEqual(parCa.statuts);
+    expect(r.saisieRetenue).toMatchObject({ tjm: 600, joursFactures: 200, chiffreAffairesAnnuel: 120000 });
+    expect(ouvrir(r.lienPartage)).toMatchObject({ tjm: 600, jours: 200, ca: 120000 });
+  });
+
+  it("refuse un CA absent, un TJM sans les jours ou un CA qui les contredit", async () => {
+    for (const saisie of [{}, { tjm: 600 }, { joursFactures: 200 }, { tjm: 600, joursFactures: 200, chiffreAffairesAnnuel: 90000 }]) {
+      expect((await appeler("simuler", saisie)).erreur, JSON.stringify(saisie)).toBe(true);
+    }
+  });
+
   it("ne classe ni l'hypothèse à 0 % ni la micro au-delà du plafond", async () => {
     const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000 })).json();
     const par = Object.fromEntries(r.statuts.map((s: { id: string }) => [s.id, s]));
