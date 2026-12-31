@@ -289,6 +289,7 @@ export default function Simulator() {
 
           {autresRev > 0 && (
             <div className="info-note">
+              <strong>Impôt sur vos autres revenus : {fmt(sim.sasu.irSansActivite)} / an</strong>, quel que soit le statut, hors prélèvements sociaux et crédits d'impôt. Il n'est pas déduit du net affiché.<br />
               IR affiché = impôt <strong>dû à l'activité</strong> : IR avec autres revenus et activité, moins IR sur les seuls autres revenus ({fmt(autresRev)}). La TMI reste celle du foyer.
             </div>
           )}

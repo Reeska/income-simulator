@@ -19,7 +19,7 @@ export interface Colonne {
   hypothese?: boolean;
   // champs communs à tous les régimes
   r: {
-    disponible: number; ir: number; irFoyer: number; revenuFiscal: number; tmi: number;
+    disponible: number; ir: number; irFoyer: number; irSansActivite: number; revenuFiscal: number; tmi: number;
     psFoncier?: number; tresorerie?: number; depassePlafond?: boolean; depassementTolere?: boolean; sansActivite?: boolean;
   };
   // net comparable entre régimes : en micro, les charges d'exploitation sont payées sur le net

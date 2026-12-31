@@ -32,6 +32,8 @@ export function lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer,
       c.dividendes ? cellule(moins(c.dividendes.total), "red", c.dividendes.lignes) : cellule(null)),
     ligne("ir", autresRev > 0 ? "IR dû à l'activité" : "Impôt sur le revenu (IR)", c =>
       c.r.ir > 0 ? cellule(moins(c.r.ir), "red", irTranches(c.r.revenuFiscal, foyer, autresRev)) : cellule(null, "red")),
+    autresRev > 0 && ligne("irAutres", "IR dû aux autres revenus (non déduit du net)", c =>
+      c.r.irSansActivite > 0 ? cellule(moins(c.r.irSansActivite), "red") : cellule(null, "red")),
     autresRev > 0 && ligne("irFoyer", "Impôt total du foyer (IR)", c => cellule(moins(c.r.irFoyer), "red")),
     cols.some(c => c.r.psFoncier > 0) && ligne("psFoncier", `PS sur revenus fonciers (${pctFr(TAUX_PS_FONCIER)})`, c =>
       c.r.psFoncier > 0 ? cellule(moins(c.r.psFoncier), "red") : cellule(null, "red")),
