@@ -7,7 +7,7 @@ import { construireColonnes, synthetiser, nomColonne, principalDe } from "../src
 import type { Colonne } from "../src/lib/colonnes";
 import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";
 import type { Convention } from "../src/lib/simulation";
-import { SITUATIONS } from "../src/lib/storage";
+import { SITUATIONS, lienPartageSimulateur } from "../src/lib/storage";
 import { HYPOTHESES } from "../src/lib/hypotheses";
 import { netCdiPour, tjmEquivalents, avantagesAnnuels, joursTravailles } from "../src/lib/cdi";
 import { MUTUELLE_FREELANCE, TITRES_PAR_AN } from "../src/lib/bareme2027";
@@ -75,6 +75,7 @@ const euros = (n: number) => Math.round(n);
 
 const ALERTE_CESU = `CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`;
 const AVERTISSEMENT = "Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.";
+const PAGE_SIMULATEUR = "https://tedori.reeska.dev/simulateur";
 const BAREME = { anneeImposition: ANNEE_IMPOSITION, anneeRevenus: ANNEE_REVENUS };
 
 // Traduit les champs des outils en saisie pour src/lib (montants mensuels ramenés à l'année)
@@ -154,6 +155,18 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
   };
 }
 
+// Lien qui rouvre la même simulation sur le site
+function lienDe(s: Situation, parts: number, convention: Convention): string {
+  return lienPartageSimulateur(PAGE_SIMULATEUR, {
+    // Seul le CA est connu : à 0, le TJM et les jours laissent le site le reprendre tel quel
+    tjm: 0, jours: 0, ca: s.chiffreAffairesAnnuel,
+    chargesMois: s.chargesMensuelles, loyer: s.loyerMensuel, frais: s.fraisOccupationMensuels, cesu: s.cesuMensuel,
+    salMois: s.salaireBrutMensuel, autres: s.autresRevenusAnnuels, etrangers: s.revenusEtrangersAnnuels,
+    situation: s.situation, enfants: s.enfants, alternes: s.enfantsAlternes, parts, convention,
+    tauxPS: s.tauxPrelevementsSociaux, depassementPonctuel: s.depassementPonctuel ? "oui" : "non",
+  });
+}
+
 export function outilSimuler(s: Situation) {
   const { cols, meilleur, parts, convention, alertes } = calculer(s);
   // Seuls les scénarios réalisables et sans hypothèse contestée reçoivent un rang
@@ -162,6 +175,7 @@ export function outilSimuler(s: Situation) {
     meilleur: meilleur ? { nom: nomColonne(meilleur), netAnnuel: euros(meilleur.comparable), netMensuel: euros(meilleur.comparable / 12) } : null,
     statuts: cols.map(c => statut(c, meilleur, classes)),
     saisieRetenue: { ...s, parts, convention },
+    lienPartage: lienDe(s, parts, convention),
     alertes,
     bareme: BAREME,
     avertissement: AVERTISSEMENT,

@@ -57,13 +57,14 @@ const CLES_DU_LIEN = [
   "tjm", "jours", "ca", "chargesMois", "loyer", "frais", "cesu", "salMois", "autres", "etrangers",
   "situation", "enfants", "alternes", "parts", "convention", "tauxPS", "depassementPonctuel",
 ] as const;
+type ValeursDuLien = Record<(typeof CLES_DU_LIEN)[number], number | string>;
 const ORIGINE = "salaire";
 
 export function lienSimulateur(
   p: Pick<ReturnType<typeof chargerParams>, "chargesMois" | "loyer" | "frais" | "cesu" | "salaireMois" | "autresRev" | "revEtrangers" | "situation" | "enfants" | "alternes" | "parts" | "convention" | "tauxPS">,
   tjm: number, jours: number,
 ): string {
-  const valeurs: Record<(typeof CLES_DU_LIEN)[number], number | string> = {
+  const valeurs: ValeursDuLien = {
     tjm, jours, ca: tjm * jours, chargesMois: p.chargesMois, loyer: p.loyer, frais: p.frais, cesu: p.cesu,
     salMois: p.salaireMois, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
     enfants: p.enfants, alternes: p.alternes, parts: p.parts, convention: p.convention, tauxPS: p.tauxPS,
@@ -163,9 +164,18 @@ function saisiesDuMode(mode: Mode, base: NonNullable<StockageComplet>): string[]
     .map(c => c.slice(PREFIX.length));
 }
 
+const adressePartage = (mode: Mode, adresse: string, saisies: string[][]) =>
+  `${adresse}#${new URLSearchParams([["partage", mode], ...saisies])}`;
+
 export function lienPartage(mode: Mode, adresse: string, base: StockageComplet = globalThis.localStorage ?? null): string {
   const saisies = base ? saisiesDuMode(mode, base).sort().map(n => [n, base.getItem(PREFIX + n) ?? ""]) : [];
-  return `${adresse}#${new URLSearchParams([["partage", mode], ...saisies])}`;
+  return adressePartage(mode, adresse, saisies);
+}
+
+// Le même lien pour le simulateur, à partir de valeurs et sans navigateur (serveur MCP). Toutes les saisies
+// sont exigées, zéros compris : le site remplacerait celles qui manquent par ses valeurs d'exemple
+export function lienPartageSimulateur(adresse: string, valeurs: ValeursDuLien): string {
+  return adressePartage("simulateur", adresse, CLES_DU_LIEN.map(c => [c, String(valeurs[c])]));
 }
 
 // À l'ouverture d'un lien partagé : remplace les saisies du mode par celles du lien, après accord

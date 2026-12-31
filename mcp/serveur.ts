@@ -14,7 +14,7 @@ export function creerServeur(): McpServer {
 
   serveur.registerTool("simuler", {
     title: "Simuler une situation",
-    description: "Net disponible de chaque statut pour une situation donnée, avec le détail des prélèvements, le meilleur choix et les scénarios exclus (sans net). Attention aux unités : certains montants sont annuels, d'autres mensuels. Un montant non fourni vaut 0.",
+    description: "Net disponible de chaque statut pour une situation donnée, avec le détail des prélèvements, le meilleur choix et les scénarios exclus (sans net). Attention aux unités : certains montants sont annuels, d'autres mensuels. Un montant non fourni vaut 0. lienPartage rouvre la simulation sur le site : le donner tel quel, en précisant qu'il contient les montants saisis.",
     inputSchema: schemaSimuler,
     annotations: LECTURE_SEULE,
   }, async saisie => reponse(outilSimuler(saisie)));
