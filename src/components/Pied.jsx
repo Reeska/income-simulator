@@ -2,7 +2,7 @@
 // puis une barre avec la signature et les liens GitHub et X.
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "../lib/bareme2027";
 
-const DEPOT = "https://github.com/Reeska/income-simulator";
+const DEPOT = "https://github.com/Reeska/tedori";
 
 const COLONNES = [
   {
