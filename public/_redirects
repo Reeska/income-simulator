@@ -1,0 +1,5 @@
+# Anciennes adresses des modes. Le navigateur garde le fragment (#partage=…) en suivant la redirection.
+/simulateur /depuis-tjm 301
+/simulateur.html /depuis-tjm 301
+/equivalent-cdi /depuis-salaire 301
+/equivalent-cdi.html /depuis-salaire 301
