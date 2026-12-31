@@ -5,7 +5,7 @@ import {
 } from "./lib/calculs";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2027";
 import { fmt, pctFr } from "./lib/format";
-import { construireColonnes, synthetiser, principalDe } from "./lib/colonnes";
+import { construireColonnes, synthetiser, principalDe, nomColonne, netTousRevenus } from "./lib/colonnes";
 import { HYPOTHESES } from "./lib/hypotheses";
 import { simuler, motifExclusion, meilleur } from "./lib/simulation";
 import { TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET } from "./lib/calculs";
@@ -75,6 +75,8 @@ export default function Simulator() {
   const cols = useMemo(() => construireColonnes(sim, { charges, salaireBrut, tauxPS }), [sim, charges, salaireBrut, tauxPS]);
   const synthese = useMemo(() => synthetiser(cols), [cols]);
   const principal = principalDe(synthese);  // meilleur choix hors hypothèse : référence de la ligne « vs meilleur »
+
+  const netComplet = principal && netTousRevenus(principal, autresRev, foyer.situation);
 
   // Sur mobile, les sections du formulaire se replient ; seule « Activité » est ouverte au départ
   const [ouvert, setOuvert] = useState({ activite: true, foyer: false, societe: false });
@@ -291,6 +293,13 @@ export default function Simulator() {
             <div className="info-note">
               <strong>Impôt sur vos autres revenus : {fmt(sim.sasu.irSansActivite)} / an</strong>, quel que soit le statut, hors prélèvements sociaux et crédits d'impôt. Il n'est pas déduit du net affiché.<br />
               IR affiché = impôt <strong>dû à l'activité</strong> : IR avec autres revenus et activité, moins IR sur les seuls autres revenus ({fmt(autresRev)}). La TMI reste celle du foyer.
+            </div>
+          )}
+
+          {netComplet !== null && (
+            <div className="info-note">
+              <strong>Net tous revenus compris : {fmt(netComplet)} / an</strong>, soit {fmt(netComplet / 12)} / mois, en {nomColonne(principal)} : net du statut, plus vos autres revenus, moins leur impôt.<br />
+              Vos autres revenus y comptent pour le montant saisi, après abattement et avant prélèvements sociaux : ce que vous touchez réellement peut différer.{revEtrangers > 0 && " Vos revenus étrangers n'y sont pas comptés, faute de connaître l'impôt payé à l'étranger."}
             </div>
           )}
 

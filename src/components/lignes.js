@@ -1,6 +1,7 @@
 // Lignes du détail du calcul, décrites une seule fois pour le tableau (ordinateur) et la vue mobile.
 // Une cellule : texte affiché (null = sans objet pour ce statut), décomposition éventuelle, classe CSS.
 import { TAUX_PS_FONCIER } from "../lib/calculs";
+import { netTousRevenus } from "../lib/colonnes";
 import { fmt, pct, pctFr, irTranches } from "../lib/format";
 
 const moins = n => `− ${fmt(n)}`;
@@ -9,6 +10,7 @@ const montant = m => (m && m.total > 0 ? cellule(moins(m.total), "red", m.lignes
 
 export function lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer, motifs }) {
   const ligne = (key, label, rendre, options) => ({ key, label, cellules: cols.map(rendre), ...options });
+  const tousRevenus = cols.map(c => netTousRevenus(c, autresRev, foyer.situation));
   const dividendes = cols.find(c => c.dividendes)?.dividendes;
   return [
     { section: "Charges d'exploitation" },
@@ -42,5 +44,14 @@ export function lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer,
     motifs.includes("tresorerie") && ligne("tresorerie", "Trésorerie société", (c, i) =>
       motifs[i] === "tresorerie" ? cellule(moins(-c.r.tresorerie), "deficit") : cellule(null)),
     ligne("tmi", "TMI", c => cellule(pct(c.r.tmi), "gold")),
+    ...(tousRevenus.some(n => n !== null) ? [
+      { section: "Avec vos autres revenus" },
+      ligne("tousRevenus", "Net tous revenus compris / an", (c, i) => cellule(tousRevenus[i] === null ? null : fmt(tousRevenus[i]), undefined, tousRevenus[i] === null ? null : [
+        { label: "Net du statut", value: fmt(c.comparable) },
+        { label: "Autres revenus saisis", value: `+ ${fmt(autresRev)}` },
+        { label: "IR dû aux autres revenus", value: moins(c.r.irSansActivite), red: true },
+        { label: "Net tous revenus compris", value: fmt(tousRevenus[i]), bold: true },
+      ])),
+    ] : []),
   ].filter(Boolean);
 }
