@@ -126,6 +126,7 @@ export default function PageCdi() {
                         onClick={() => maj("tauxPS")(taux)}>{pctFr(taux)} <small>{titre}</small></button>
                     ))}
                   </div>
+                  {p.tauxPS === 0 && <div className="hint" style={{ marginTop: "0.4rem" }}>Le 0 % est contesté par l'administration, qui applique 18,6 % au président non rémunéré. En SASU IR, ni le loyer ni les frais de bureau ne sont alors comptés.</div>}
                 </div>
               </details>
             </div>

@@ -80,7 +80,7 @@ export type Situation = Omit<SaisieSimuler, "tjm" | "joursFactures" | "chiffreAf
 
 const euros = (n: number) => Math.round(n);
 
-const ALERTE_PS0 = "SASU IR PS 0 % : position contestée par l'administration, qui applique 18,6 % au président non rémunéré. Le dire avec ce résultat.";
+const ALERTE_PS0 = "SASU IR PS 0 % : position contestée par l'administration, qui applique 18,6 % au président non rémunéré. À ce taux, ni le loyer ni les frais d'occupation ne sont comptés en SASU IR. Le dire avec ce résultat.";
 const ALERTE_CESU = `CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`;
 const AVERTISSEMENT = "Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.";
 export const SITE = "https://tedori.reeska.dev";

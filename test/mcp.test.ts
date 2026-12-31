@@ -100,7 +100,7 @@ describe("serveur MCP", () => {
     const zero = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, tauxPrelevementsSociaux: 0 })).json();
     expect(zero.statuts.find((s: { id: string }) => s.id === "sasu")).toMatchObject({ rang: 1, hypothese: true });
     expect(zero.meilleur.nom).toBe("SASU IR PS 0 %");
-    expect(zero.alertes.some((a: string) => a.includes("contestée"))).toBe(true);
+    expect(zero.alertes.some((a: string) => a.includes("contestée") && a.includes("ni le loyer"))).toBe(true);
     expect(zero.lienPartage).toContain("tauxPS=0&");
   });
 
