@@ -93,7 +93,7 @@ export default function Simulator() {
       <div className="app">
         <Entete page="simulateur" bandeau={{
           titre: "Quel statut vous laisse le plus\u202f?",
-          description: "Votre TJM et votre situation, puis votre net dans les quatre statuts et le meilleur choix.",
+          description: "Indiquez votre chiffre d'affaires, votre situation familiale et vos charges pour comparer votre net en SASU, EURL et micro.",
           action: <Partager mode="simulateur" />,
         }} />
         <SyntheseMini synthese={synthese} variante="mobile" />
