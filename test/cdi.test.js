@@ -65,11 +65,15 @@ describe("tjmEquivalents", () => {
     expect(lignes.filter(l => l.statut === "ok").length).toBeGreaterThan(0);
   });
 
-  it("met en avant le CA le plus bas, jamais l'hypothèse à 0 %", () => {
+  it("met en avant le CA le plus bas, sans SASU IR à 0 % tant qu'elle n'est pas choisie", () => {
     const { lignes, meilleur } = tjmEquivalents(SAISIE, 40000, { jours: 200 });
-    expect(meilleur.hypothese).toBe(false);
-    expect(meilleur.ca).toBe(Math.min(...lignes.filter(l => !l.hypothese && l.ca !== null).map(l => l.ca)));
-    expect(lignes.find(l => l.key === "sasuPS0").ca).toBeLessThan(lignes.find(l => l.key === "sasu").ca);
+    expect(lignes.map(l => l.key)).toEqual(["sasu", "eurl", "micro", "sasuIS"]);
+    expect(lignes.some(l => l.hypothese)).toBe(false);
+    expect(meilleur.ca).toBe(Math.min(...lignes.filter(l => l.ca !== null).map(l => l.ca)));
+
+    const zero = tjmEquivalents({ ...SAISIE, tauxPS: 0 }, 40000, { jours: 200 });
+    expect(zero.meilleur).toMatchObject({ key: "sasu", hypothese: true });
+    expect(zero.meilleur.ca).toBeLessThan(lignes.find(l => l.key === "sasu").ca);
   });
 
   it("signale la micro hors plafond", () => {

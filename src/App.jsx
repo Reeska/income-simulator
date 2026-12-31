@@ -5,7 +5,7 @@ import {
 } from "./lib/calculs";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2027";
 import { fmt, pctFr } from "./lib/format";
-import { construireColonnes, synthetiser, principalDe, nomColonne, netTousRevenus } from "./lib/colonnes";
+import { construireColonnes, synthetiser, nomColonne, netTousRevenus } from "./lib/colonnes";
 import { HYPOTHESES } from "./lib/hypotheses";
 import { simuler, motifExclusion, meilleur } from "./lib/simulation";
 import { TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET } from "./lib/calculs";
@@ -74,7 +74,7 @@ export default function Simulator() {
 
   const cols = useMemo(() => construireColonnes(sim, { charges, salaireBrut, tauxPS }), [sim, charges, salaireBrut, tauxPS]);
   const synthese = useMemo(() => synthetiser(cols), [cols]);
-  const principal = principalDe(synthese);  // meilleur choix hors hypothèse : référence de la ligne « vs meilleur »
+  const principal = synthese.gagnant;       // référence de la ligne « vs meilleur »
 
   const netComplet = principal && netTousRevenus(principal, autresRev, foyer.situation);
 
@@ -252,7 +252,7 @@ export default function Simulator() {
 
               <div className="societe-sep" />
               <div className="parts-field" style={{ marginTop: "0.75rem" }}>
-                <span className="field-label" id="lbl-ps">Prélèvements sociaux sur BNC <span className="hint">SASU IR : 2e colonne du tableau et carte</span></span>
+                <span className="field-label" id="lbl-ps">Prélèvements sociaux sur BNC <span className="hint">SASU IR : 1re colonne du tableau</span></span>
                 <div className="parts-btns" role="group" aria-labelledby="lbl-ps">
                   <button
                     className={`parts-btn${tauxPS === TAUX_PS_PATRI ? " active" : ""}`} aria-pressed={tauxPS === TAUX_PS_PATRI}
@@ -262,8 +262,12 @@ export default function Simulator() {
                     className={`parts-btn${tauxPS === TAUX_PS_PRO ? " active" : ""}`} aria-pressed={tauxPS === TAUX_PS_PRO}
                     onClick={() => choisirPS(TAUX_PS_PRO)}
                   >{pctFr(TAUX_PS_PRO)} <small>Activité pro</small></button>
+                  <button
+                    className={`parts-btn${tauxPS === 0 ? " active" : ""}`} aria-pressed={tauxPS === 0}
+                    onClick={() => choisirPS(0)}
+                  >0 % <small>Contesté</small></button>
                 </div>
-                <div className="hint" style={{marginTop:"0.4rem"}}>9,7 % si le bénéfice relève d'une activité professionnelle · 18,6 % sinon (LFSS 2026). Pour l'administration, un président non rémunéré relève du 18,6 % (réponse ministérielle du 02/06/2026). La colonne « PS 0 % » reste affichée comme scénario de référence, contesté.</div>
+                <div className="hint" style={{marginTop:"0.4rem"}}>9,7 % si le bénéfice relève d'une activité professionnelle · 18,6 % sinon (LFSS 2026). Pour l'administration, un président non rémunéré relève du 18,6 % (réponse ministérielle du 02/06/2026). Le 0 % est contesté par l'administration : à ne choisir qu'en connaissance de cause. Il ne compte ni loyer ni frais de bureau en SASU IR.</div>
               </div>
               </div>
             </section>
@@ -307,7 +311,7 @@ export default function Simulator() {
           {(() => {
             const motifs = cols.map(c => motifExclusion(c.r));
             const classement = meilleur(cols.map(c => c.r), cols.map(c => c.comparable));
-            // Référence : le meilleur choix hors hypothèse (comme la synthèse) ; à défaut, le meilleur net classable
+            // Référence : le meilleur choix (comme la synthèse)
             const gagne   = principal ? cols.map(c => c === principal) : classement.gagne;
             const bestNet = principal ? principal.comparable : classement.max;
             const classesExclues = motifs.map((m, i) => m ? `excl-${i}` : "").filter(Boolean).join(" ");

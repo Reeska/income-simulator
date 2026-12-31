@@ -55,7 +55,7 @@ export function netCdi(brut: number, { autresRev = 0, foyer, avantages = 0 }: Fo
   return { brut: b, cotisations, netAvantIR, netImposable, revenuFiscal, ir, irFoyer, avantages: plus, net: netAvantIR - ir + plus };
 }
 
-export const REGIMES = ["sasuPS0", "sasu", "eurl", "micro", "sasuIS"] as const;
+export const REGIMES = ["sasu", "eurl", "micro", "sasuIS"] as const;
 export type Regime = (typeof REGIMES)[number];
 
 // "ok" : le net visé est atteint ; "plancher" : le CA minimal que la société peut financer rapporte déjà plus ;
@@ -133,8 +133,8 @@ export function tjmEquivalents(saisie: SaisieEquivalent, cible: number, { jours,
     const vide = statut === "plafond" || statut === "inatteignable";
     return { ...base, statut, colonne: vide ? null : colonne, ca: vide ? null : ca, net: vide ? null : net, tjm: vide || jours <= 0 ? null : ca! / jours };
   });
-  // Le régime le plus avantageux demande le moins de CA ; un scénario d'hypothèse n'est jamais retenu
-  const meilleur = lignes.filter(l => !l.hypothese && l.ca !== null).sort((a, b) => a.ca! - b.ca!)[0] ?? null;
+  // Le régime le plus avantageux demande le moins de CA
+  const meilleur = lignes.filter(l => l.ca !== null).sort((a, b) => a.ca! - b.ca!)[0] ?? null;
   return { lignes, meilleur };
 }
 

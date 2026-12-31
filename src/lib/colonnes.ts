@@ -16,7 +16,7 @@ export interface Colonne {
   key: string;
   label: string;
   sub: string;
-  // scénario de référence dont une hypothèse reste à confirmer (ex. taux de PS à 0 %)
+  // repose sur une hypothèse contestée, choisie par l'utilisateur (PS à 0 %) : signalé, mais classé comme les autres
   hypothese?: boolean;
   // champs communs à tous les régimes
   r: {
@@ -62,7 +62,7 @@ function recusDe(loyer: number, frais: number, cesu: number): Montant {
 }
 
 export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
-  const { sasuPS0, sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, loyerSasu, fraisAnnuel, fraisSasu, cesuAnnuel } = sim;
+  const { sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, loyerSasu, fraisAnnuel, fraisSasu, cesuAnnuel } = sim;
   const { charges, salaireBrut, tauxPS } = ctx;
 
   const baseIS = Math.min(sasuIS_best.resultatFiscal, IS_PLAFOND);
@@ -91,11 +91,7 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
       };
 
   const base: Omit<Colonne, "comparable">[] = [
-    { key: "sasuPS0", label: "SASU IR", sub: "PS 0%", hypothese: true, r: sasuPS0,
-      chargesDeductibles: charges + cesuAnnuel, // aucune convention de mise à disposition à PS 0 %
-      cotisations: cotisationsSalaire(sasuPS0), psBnc: sasuPS0.ps, is: null, dividendes: null,
-      recus: recusDe(0, 0, cesuAnnuel), salaireNet: sasuPS0.salaireNet },
-    { key: "sasu", label: "SASU IR", sub: `PS ${pctFr(tauxPS)}`, r: sasu,
+    { key: "sasu", label: "SASU IR", sub: `PS ${pctFr(tauxPS)}`, hypothese: tauxPS === 0, r: sasu,
       chargesDeductibles: charges + loyerSasu + fraisSasu + cesuAnnuel,
       cotisations: cotisationsSalaire(sasu), psBnc: sasu.ps, is: null, dividendes: null,
       recus: recusDe(loyerSasu, fraisSasu, cesuAnnuel), salaireNet: sasu.salaireNet },
@@ -139,9 +135,6 @@ export interface Synthese {
   gagnant: Colonne | null;
   deuxieme: Colonne | null;
   ecart: number | null;               // net comparable du gagnant − celui du deuxième
-  gagnantFiable: Colonne | null;      // meilleur scénario qui ne repose pas sur une hypothèse à confirmer
-  deuxiemeFiable: Colonne | null;
-  ecartFiable: number | null;         // net du meilleur scénario fiable − net du suivant fiable
   exclus: { colonne: Colonne; motif: Motif }[];
 }
 
@@ -150,17 +143,10 @@ export const nomColonne = (c: Pick<Colonne, "label" | "sub">): string => (c.sub 
 export function synthetiser(cols: Colonne[]): Synthese {
   const eligibles = cols.filter(c => !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
   const [gagnant = null, deuxieme = null] = eligibles;
-  const [gagnantFiable = null, deuxiemeFiable = null] = eligibles.filter(c => !c.hypothese);
   return {
     gagnant,
     deuxieme,
     ecart: gagnant && deuxieme ? gagnant.comparable - deuxieme.comparable : null,
-    gagnantFiable,
-    deuxiemeFiable,
-    ecartFiable: gagnantFiable && deuxiemeFiable ? gagnantFiable.comparable - deuxiemeFiable.comparable : null,
     exclus: cols.flatMap(c => { const motif = motifExclusion(c.r); return motif ? [{ colonne: c, motif }] : []; }),
   };
 }
-
-// Meilleur choix mis en avant : un scénario qui repose sur une hypothèse n'est jamais retenu à ce titre
-export const principalDe = (s: Synthese): Colonne | null => (s.gagnant?.hypothese ? s.gagnantFiable : s.gagnant);

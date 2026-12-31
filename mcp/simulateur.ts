@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { partsFoyer, PLAFOND_CESU, PLAFOND_MICRO, TAUX_PS_PATRI, TAUX_PS_PRO } from "../src/lib/calculs";
 import { ANNEE_IMPOSITION, ANNEE_REVENUS } from "../src/lib/bareme2027";
-import { construireColonnes, synthetiser, nomColonne, principalDe, netTousRevenus } from "../src/lib/colonnes";
+import { construireColonnes, synthetiser, nomColonne, netTousRevenus } from "../src/lib/colonnes";
 import type { Colonne } from "../src/lib/colonnes";
 import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";
 import type { Convention } from "../src/lib/simulation";
@@ -28,8 +28,8 @@ const champs = {
   enfants: z.number().int().min(0).max(10).default(0).describe("Enfants à charge"),
   enfantsAlternes: z.number().int().min(0).max(10).default(0).describe("Parmi les enfants, ceux en résidence alternée"),
   parts: z.number().min(1).max(10).optional().describe("Parts fiscales, seulement pour forcer une valeur : sinon déduites de la situation et des enfants"),
-  tauxPrelevementsSociaux: z.union([z.literal(TAUX_PS_PATRI), z.literal(TAUX_PS_PRO)]).default(TAUX_PS_PATRI)
-    .describe(`Prélèvements sociaux sur le bénéfice en SASU IR : ${TAUX_PS_PATRI} (patrimoine, position de l'administration) ou ${TAUX_PS_PRO} (activité professionnelle)`),
+  tauxPrelevementsSociaux: z.union([z.literal(TAUX_PS_PATRI), z.literal(TAUX_PS_PRO), z.literal(0)]).default(TAUX_PS_PATRI)
+    .describe(`Prélèvements sociaux sur le bénéfice en SASU IR : ${TAUX_PS_PATRI} (patrimoine, position de l'administration) ou ${TAUX_PS_PRO} (activité professionnelle). 0 : position contestée, seulement si la personne le demande expressément`),
   depassementPonctuel: z.boolean().default(false).describe(`Dépassement du plafond micro (${PLAFOND_MICRO} €) une seule année : la micro reste classée`),
 };
 
@@ -80,6 +80,7 @@ export type Situation = Omit<SaisieSimuler, "tjm" | "joursFactures" | "chiffreAf
 
 const euros = (n: number) => Math.round(n);
 
+const ALERTE_PS0 = "SASU IR PS 0 % : position contestée par l'administration, qui applique 18,6 % au président non rémunéré. Le dire avec ce résultat.";
 const ALERTE_CESU = `CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`;
 const AVERTISSEMENT = "Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.";
 export const SITE = "https://tedori.reeska.dev";
@@ -107,13 +108,11 @@ function calculer(s: Situation) {
   const sim = simuler({ ...saisie, ca: s.chiffreAffairesAnnuel, depassementPonctuel: s.depassementPonctuel });
   const cols = construireColonnes(sim, { charges, salaireBrut, tauxPS: s.tauxPrelevementsSociaux });
   const synthese = synthetiser(cols);
-  const meilleur = principalDe(synthese);
+  const meilleur = synthese.gagnant;
 
   const alertes: string[] = [];
   if (sim.depasseCesu) alertes.push(ALERTE_CESU);
-  if (synthese.gagnant?.hypothese) {
-    alertes.push(`${nomColonne(synthese.gagnant)} affiche le net le plus élevé, mais repose sur une hypothèse contestée par l'administration : ne pas le présenter comme le meilleur choix.`);
-  }
+  if (s.tauxPrelevementsSociaux === 0) alertes.push(ALERTE_PS0);
   if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0 && s.chiffreAffairesAnnuel > 0) {
     alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)} : le préciser avec ce résultat.`);
   }
@@ -125,8 +124,7 @@ function calculer(s: Situation) {
   }
   if (!meilleur) {
     alertes.push(
-      synthese.gagnant ? "Aucun scénario n'est classable sans hypothèse contestée."
-        : s.chiffreAffairesAnnuel <= 0 ? "Chiffre d'affaires nul : aucun scénario à classer."
+      s.chiffreAffairesAnnuel <= 0 ? "Chiffre d'affaires nul : aucun scénario à classer."
           : "Aucun scénario n'est réalisable avec cette saisie.",
     );
   }
@@ -194,8 +192,8 @@ function chiffreAffaires(ca?: number, tjm?: number, jours?: number): number {
 export function outilSimuler({ tjm, joursFactures, chiffreAffairesAnnuel, ...reste }: SaisieSimuler, site = SITE) {
   const s: Situation = { ...reste, chiffreAffairesAnnuel: chiffreAffaires(chiffreAffairesAnnuel, tjm, joursFactures) };
   const { cols, meilleur, parts, convention, alertes } = calculer(s);
-  // Seuls les scénarios réalisables et sans hypothèse contestée reçoivent un rang
-  const classes = cols.filter(c => !c.hypothese && !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
+  // Seuls les scénarios réalisables reçoivent un rang
+  const classes = cols.filter(c => !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
   return {
     meilleur: meilleur ? { nom: nomColonne(meilleur), netAnnuel: euros(meilleur.comparable), netMensuel: euros(meilleur.comparable / 12) } : null,
     statuts: cols.map(c => statut(c, meilleur, classes, s)),
@@ -260,7 +258,7 @@ export function outilBalayer({ parametre, de, a, points, ...base }: z.output<typ
     saisieRetenue,
     alertes,
     precision: "Seules les valeurs listées sont calculées : resserrer de et a pour situer un changement plus précisément.",
-    legende: { sasuPS0: "SASU IR PS 0 % (hypothèse contestée, jamais retenue comme meilleur)", sasu: "SASU IR", eurl: "EURL IR", micro: "Micro BNC", sasuIS: "SASU IS" },
+    legende: { sasu: "SASU IR", eurl: "EURL IR", micro: "Micro BNC", sasuIS: "SASU IS" },
     bareme: BAREME,
     avertissement: AVERTISSEMENT,
   };
@@ -290,6 +288,7 @@ export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
   if (s.joursFactures === undefined) alertes.push(`${jours} jours facturés supposés (seuls les congés et les RTT sont déduits, ni maladie, ni prospection, ni intercontrats) : à confirmer.`);
   if (saisie.charges === 0) alertes.push("Aucune charge professionnelle comptée (comptable, assurance, matériel) : le TJM est un minimum.");
   if (saisie.cesu * 12 > PLAFOND_CESU) alertes.push(ALERTE_CESU);
+  if (s.tauxPrelevementsSociaux === 0) alertes.push(ALERTE_PS0);
   if (saisie.autresRev > 0) alertes.push("autresRevenusAnnuels ne doit pas contenir le salaire comparé.");
   if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0) {
     alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)}.`);

@@ -67,7 +67,6 @@ export function simuler(saisie: Saisie) {
   const sasuIS_bareme = marque(calcSasuIS_bareme(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts), sansActivite);
 
   // Calculs fixes pour le tableau comparatif
-  const sasuPS0   = marque(calcSasu(ca, charges, 0,           cesuAnnuel, salaireBrut, autresRev, parts, 0), sansActivite);
   const sasuPS186 = marque(calcSasu(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts, TAUX_PS_PATRI), sansActivite);
 
   // Choisir automatiquement le meilleur régime SASU IS
@@ -75,7 +74,7 @@ export function simuler(saisie: Saisie) {
   const sasuIS_best = baremeGagne ? sasuIS_bareme : sasuIS;
 
   return { foyer: parts, convention, loyerAnnuel, fraisAnnuel, cesuAnnuel, cesuSaisi, loyerSasu, fraisSasu, depasseCesu,
-           sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS0, sasuPS186, baremeGagne, sasuIS_best };
+           sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS186, baremeGagne, sasuIS_best };
 }
 export type Simulation = ReturnType<typeof simuler>;
 

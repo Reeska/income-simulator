@@ -91,12 +91,17 @@ describe("serveur MCP", () => {
     expect(couple.statuts.every((s: object) => !("netTousRevenusAnnuel" in s))).toBe(true);
   });
 
-  it("ne classe ni l'hypothèse à 0 % ni la micro au-delà du plafond", async () => {
-    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000 })).json();
-    const par = Object.fromEntries(r.statuts.map((s: { id: string }) => [s.id, s]));
-    expect(par.sasuPS0).toMatchObject({ rang: null, hypothese: true });
-    expect(par.micro).toMatchObject({ rang: null, exclu: "plafond" });
-    expect(r.meilleur.nom).toBe(r.statuts.find((s: { rang: number }) => s.rang === 1).nom);
+  it("ne calcule la SASU IR à 0 % que sur demande, et la classe alors avec une alerte", async () => {
+    const defaut = (await appeler("simuler", { chiffreAffairesAnnuel: 106000 })).json();
+    expect(defaut.statuts.map((s: { id: string }) => s.id)).toEqual(["sasu", "eurl", "micro", "sasuIS"]);
+    expect(defaut.statuts.some((s: { hypothese: boolean }) => s.hypothese)).toBe(false);
+    expect(defaut.statuts.find((s: { id: string }) => s.id === "micro")).toMatchObject({ rang: null, exclu: "plafond" });
+
+    const zero = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, tauxPrelevementsSociaux: 0 })).json();
+    expect(zero.statuts.find((s: { id: string }) => s.id === "sasu")).toMatchObject({ rang: 1, hypothese: true });
+    expect(zero.meilleur.nom).toBe("SASU IR PS 0 %");
+    expect(zero.alertes.some((a: string) => a.includes("contestée"))).toBe(true);
+    expect(zero.lienPartage).toContain("tauxPS=0&");
   });
 
   it("donne le TJM équivalent à un CDI, qui redonne le net visé", async () => {

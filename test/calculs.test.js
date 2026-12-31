@@ -147,7 +147,7 @@ describe("simulation", () => {
     expect(s.cesuAnnuel).toBe(1200);
     expect(s.baremeGagne).toBe(true);
     expect(s.sasuIS_best).toBe(s.sasuIS_bareme);
-    expect(s.sasuPS0.disponible).toBeCloseTo(76908.48, 1);
+    expect(simuler({ ...BASE, tauxPS: 0 }).sasu.disponible).toBeCloseTo(76908.48, 1);
     expect(s.sasuPS186.disponible).toBeCloseTo(60301.92, 1);
   });
   it("ne déduit pas le loyer en SASU IR quand PS = 0 %", () => {
@@ -170,7 +170,7 @@ describe("simulation", () => {
 describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => {
   const sans = simuler({ ...BASE, tauxPS: 0.186 });
   const avec = simuler({ ...BASE, autresRev: 60000, tauxPS: 0.186 });
-  const REGIMES = ["sasu", "sasuPS0", "sasuPS186", "eurl", "micro", "sasuIS", "sasuIS_bareme"];
+  const REGIMES = ["sasu", "sasuPS186", "eurl", "micro", "sasuIS", "sasuIS_bareme"];
 
   it.each(REGIMES)("%s : IR = IR(autres + activité) − IR(autres)", id => {
     const r = avec[id];
@@ -202,7 +202,7 @@ describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => 
       return lignesDetail(cols, { ...BASE, autresRev, foyer: sim.foyer, motifs: cols.map(() => null) }).find(l => l.key === "irAutres");
     };
     // Le même montant dans toutes les colonnes : il ne dépend pas du statut
-    expect(ligne(avec, 60000).cellules.map(c => c.texte)).toEqual(Array(5).fill(`− ${fmt(calcIR(60000, 1.5))}`));
+    expect(ligne(avec, 60000).cellules.map(c => c.texte)).toEqual(Array(4).fill(`− ${fmt(calcIR(60000, 1.5))}`));
     expect(ligne(sans, 0)).toBeUndefined();
   });
 
@@ -219,10 +219,10 @@ describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => 
       }
     }
     const nets = (saisie, situation) => calcule(saisie, situation).map(([, n]) => n);
-    expect(nets({ autresRev: 60000 }, "couple")).toEqual(Array(5).fill(null));
-    expect(nets({ autresRev: 0 }, "seul")).toEqual(Array(5).fill(null));
+    expect(nets({ autresRev: 60000 }, "couple")).toEqual(Array(4).fill(null));
+    expect(nets({ autresRev: 0 }, "seul")).toEqual(Array(4).fill(null));
     // Sans activité, aucun scénario n'est réalisable
-    expect(nets({ autresRev: 60000, ca: 0 }, "seul")).toEqual(Array(5).fill(null));
+    expect(nets({ autresRev: 60000, ca: 0 }, "seul")).toEqual(Array(4).fill(null));
   });
 
   it("le détail des tranches aboutit à l'IR imputé", () => {
@@ -235,13 +235,13 @@ describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => 
 
 describe("C2 — trésorerie de la société", () => {
   const lance = s => simuler({ ...BASE, tauxPS: 0.186, ...s });
-  const SOCIETES = ["sasu", "sasuPS0", "sasuPS186", "eurl", "sasuIS", "sasuIS_bareme"];
+  const SOCIETES = ["sasu", "sasuPS186", "eurl", "sasuIS", "sasuIS_bareme"];
 
   it("CA − charges − loyer − CESU − salaire − cotisations", () => {
     const s = lance({ salaireBrut: 40000 });
     const attendu = 106000 - 7000 - 8400 - 1200 - 40000 * 1.45;
     for (const id of ["sasu", "sasuPS186", "sasuIS", "sasuIS_bareme"]) expect(s[id].tresorerie).toBeCloseTo(attendu, 6);
-    expect(s.sasuPS0.tresorerie).toBeCloseTo(attendu + 8400, 6); // pas de loyer versé à PS 0 %
+    expect(lance({ salaireBrut: 40000, tauxPS: 0 }).sasu.tresorerie).toBeCloseTo(attendu + 8400, 6); // pas de loyer versé à PS 0 %
     expect(s.eurl.tresorerie).toBeCloseTo(0, 6);                 // tout le bénéfice est rémunération + cotisations
   });
 
@@ -368,7 +368,7 @@ describe("C5 — prélèvements sociaux sur le loyer perçu", () => {
   });
   it("pas de PS foncier en micro ni sans loyer perçu (SASU IR à PS 0 %)", () => {
     expect(s.micro.psFoncier).toBeUndefined();
-    expect(s.sasuPS0.psFoncier).toBe(0);
+    expect(simuler({ ...BASE, tauxPS: 0 }).sasu.psFoncier).toBe(0);
     expect(simuler({ ...BASE, loyer: 0, tauxPS: 0.186 }).eurl.psFoncier).toBe(0);
   });
   it("le net baisse exactement des PS (ni l'IR ni la trésorerie ne changent)", () => {
@@ -418,7 +418,7 @@ describe("convention de mise à disposition gratuite (frais d'occupation rembour
     const loyerNul = simuler({ ...BASE, loyer: 0, tauxPS: 0.186 });
     expect(aucune.loyerAnnuel).toBe(0);
     expect(aucune.fraisAnnuel).toBe(0);
-    for (const id of ["sasu", "eurl", "micro", "sasuIS", "sasuIS_bareme", "sasuPS0"]) {
+    for (const id of ["sasu", "eurl", "micro", "sasuIS", "sasuIS_bareme"]) {
       expect(aucune[id].disponible).toBeCloseTo(loyerNul[id].disponible, 6);
     }
   });
@@ -428,9 +428,10 @@ describe("convention de mise à disposition gratuite (frais d'occupation rembour
     expect(avecFrais.fraisAnnuel).toBe(0);
     expect(avecFrais.eurl.disponible).toBeCloseTo(parDefaut.eurl.disponible, 6);
   });
-  it("PS 0 % : pas de frais remboursés en SASU IR, colonne de référence inchangée", () => {
-    expect(simuler({ ...BASE, convention: "gratuite", frais: 90.51, tauxPS: 0 }).fraisSasu).toBe(0);
-    expect(gratuite.sasuPS0.disponible).toBeCloseTo(aucune.sasuPS0.disponible, 6);
+  it("PS 0 % : pas de frais remboursés en SASU IR, le net est le même avec ou sans convention", () => {
+    const zero = convention => simuler({ ...BASE, convention, frais: 90.51, tauxPS: 0 });
+    expect(zero("gratuite").fraisSasu).toBe(0);
+    expect(zero("gratuite").sasu.disponible).toBeCloseTo(zero("aucune").sasu.disponible, 6);
   });
   it("frais négatifs ramenés à 0", () => {
     expect(simuler({ ...BASE, convention: "gratuite", frais: -50, tauxPS: 0.186 }).fraisAnnuel).toBe(0);
@@ -440,7 +441,6 @@ describe("convention de mise à disposition gratuite (frais d'occupation rembour
     expect(cols.eurl.recus.total).toBeCloseTo(F + 1200, 6);
     expect(cols.eurl.recus.lignes.map(l => l.label)).toEqual(["Frais d'occupation remboursés (exonérés)", "CESU (exonérés)"]);
     expect(cols.micro.recus).toEqual({ total: 0, lignes: null });
-    expect(cols.sasuPS0.recus.total).toBe(1200);   // ni loyer ni frais à PS 0 %
     expect(cols.eurl.salaireNet).toBeNull();
     expect(cols.sasu.salaireNet).toBe(0);
   });
@@ -449,7 +449,11 @@ describe("convention de mise à disposition gratuite (frais d'occupation rembour
     expect(cols.sasu.chargesDeductibles).toBeCloseTo(7000 + F + 1200, 6);
     expect(cols.eurl.chargesDeductibles).toBeCloseTo(7000 + F + 1200, 6);
     expect(cols.sasuIS.chargesDeductibles).toBeCloseTo(7000 + F + 1200, 6);
-    expect(cols.sasuPS0.chargesDeductibles).toBe(7000 + 1200);
+  });
+  it("tableau à PS 0 % : ni loyer ni frais en SASU IR", () => {
+    const [sasu] = construireColonnes(simuler({ ...BASE, convention: "gratuite", frais: 90.51, tauxPS: 0 }), { charges: 7000, salaireBrut: 0, tauxPS: 0 });
+    expect(sasu.recus.total).toBe(1200);
+    expect(sasu.chargesDeductibles).toBe(7000 + 1200);
   });
 });
 
@@ -612,11 +616,10 @@ describe("colonnes du tableau (structure unique)", () => {
   const cols = construireColonnes(sim, { charges: 7000, salaireBrut: 40000, tauxPS: 0.186 });
   const col = key => cols.find(c => c.key === key);
 
-  it("cinq régimes, dans l'ordre du tableau", () => {
-    expect(cols.map(c => c.key)).toEqual(["sasuPS0", "sasu", "eurl", "micro", "sasuIS"]);
+  it("quatre régimes, dans l'ordre du tableau, quel que soit le taux de PS", () => {
+    expect(cols.map(c => c.key)).toEqual(["sasu", "eurl", "micro", "sasuIS"]);
   });
-  it("charges déductibles : pas de loyer à PS 0 %, aucune en micro, salaire + cotisations en SASU IS", () => {
-    expect(col("sasuPS0").chargesDeductibles).toBe(7000 + 1200);
+  it("charges déductibles : aucune en micro, salaire + cotisations en SASU IS", () => {
     expect(col("sasu").chargesDeductibles).toBe(7000 + 8400 + 1200);
     expect(col("micro").chargesDeductibles).toBeNull();
     expect(col("sasuIS").chargesDeductibles).toBeCloseTo(7000 + 8400 + 1200 + 40000 + 40000 * 0.45, 6);
@@ -633,8 +636,7 @@ describe("colonnes du tableau (structure unique)", () => {
     const sansSalaire = construireColonnes(simuler({ ...BASE, tauxPS: 0.186 }), { charges: 7000, salaireBrut: 0, tauxPS: 0.186 });
     expect(sansSalaire.find(c => c.key === "sasu").cotisations.lignes).toBeNull();
   });
-  it("PS sur BNC : seulement la colonne SASU IR à PS > 0", () => {
-    expect(col("sasuPS0").psBnc).toBe(0);
+  it("PS sur BNC : seulement la colonne SASU IR", () => {
     expect(col("sasu").psBnc).toBeGreaterThan(0);
     expect(col("eurl").psBnc).toBe(0);
   });
@@ -659,26 +661,21 @@ describe("parts fiscales déduites des enfants à charge", () => {
 
 describe("synthèse du meilleur choix", () => {
   const colonnes = (s = {}) => {
-    const sim = simuler({ ...BASE, tauxPS: 0.186, ...s });
-    return construireColonnes(sim, { charges: BASE.charges, salaireBrut: s.salaireBrut ?? 0, tauxPS: 0.186 });
+    const tauxPS = s.tauxPS ?? 0.186;
+    const sim = simuler({ ...BASE, ...s, tauxPS });
+    return construireColonnes(sim, { charges: BASE.charges, salaireBrut: s.salaireBrut ?? 0, tauxPS });
   };
   it("le gagnant est le meilleur net parmi les scénarios classables, l'écart est avec le suivant", () => {
     const sy = synthetiser(colonnes());
-    expect(sy.gagnant.key).toBe("sasuPS0");
+    expect(sy.gagnant.hypothese).toBeFalsy();
     expect(sy.deuxieme.comparable).toBeLessThanOrEqual(sy.gagnant.comparable);
     expect(sy.ecart).toBeCloseTo(sy.gagnant.comparable - sy.deuxieme.comparable, 6);
   });
-  it("le gagnant à PS 0 % est signalé comme hypothèse, avec le meilleur choix hors hypothèse", () => {
-    const sy = synthetiser(colonnes());
+  it("PS 0 % choisi : la SASU IR est classée, peut gagner, et reste signalée comme hypothèse", () => {
+    const sy = synthetiser(colonnes({ tauxPS: 0 }));
+    expect(sy.gagnant.key).toBe("sasu");
     expect(sy.gagnant.hypothese).toBe(true);
-    expect(sy.gagnantFiable.hypothese).toBeFalsy();
-    expect(sy.gagnantFiable.key).not.toBe("sasuPS0");
-  });
-  it("le meilleur choix hors hypothèse a son propre écart avec le suivant fiable", () => {
-    const sy = synthetiser(colonnes());
-    expect(sy.deuxiemeFiable.hypothese).toBeFalsy();
-    expect(sy.ecartFiable).toBeCloseTo(sy.gagnantFiable.comparable - sy.deuxiemeFiable.comparable, 6);
-    expect(sy.gagnantFiable.comparable).toBeGreaterThanOrEqual(sy.deuxiemeFiable.comparable);
+    expect(nomColonne(sy.gagnant)).toBe("SASU IR PS 0 %");
   });
   it("la micro hors plafond est exclue de la synthèse, avec son motif", () => {
     const sy = synthetiser(colonnes());
@@ -688,7 +685,7 @@ describe("synthèse du meilleur choix", () => {
     const sy = synthetiser(colonnes({ ca: 0 }));
     expect(sy.gagnant).toBeNull();
     expect(sy.ecart).toBeNull();
-    expect(sy.exclus.length).toBe(5);
+    expect(sy.exclus.length).toBe(4);
   });
   it("nomColonne assemble libellé et sous-titre", () => {
     expect(nomColonne({ label: "SASU IR", sub: "PS 0%" })).toBe("SASU IR PS 0%");
@@ -709,7 +706,7 @@ describe("classement sur le net comparable (charges d'exploitation de la micro i
     expect(micro.comparable).toBeCloseTo(micro.r.disponible - 7000, 6);
     const sy = synthetiser(cols);
     expect(sy.gagnant.key).not.toBe("micro");
-    expect(sy.gagnantFiable.key).toBe("sasuIS");
+    expect(sy.gagnant.key).toBe("sasuIS");
     expect(micro.comparable).toBeLessThan(cols.find(c => c.key === "sasu").comparable);
   });
   it("le rang des cartes suit le même classement", () => {
