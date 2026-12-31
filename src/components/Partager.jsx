@@ -20,6 +20,15 @@ export default function Partager({ mode }) {
     return () => clearTimeout(minuterie);
   }, [copie]);
 
+  // Au passage mobile / ordinateur, l'emplacement qui porte la fenêtre est masqué : ouverte, elle deviendrait
+  // invisible tout en bloquant la page. On la ferme.
+  useEffect(() => {
+    const seuil = window.matchMedia("(max-width: 639px)");
+    const refermer = () => fenetre.current?.close();
+    seuil.addEventListener("change", refermer);
+    return () => seuil.removeEventListener("change", refermer);
+  }, []);
+
   // Un clic sur le fond referme la fenêtre ; Échap la ferme déjà
   useEffect(() => {
     const d = fenetre.current;
