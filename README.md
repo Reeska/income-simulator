@@ -14,7 +14,7 @@ Simulation indicative (barème IR 2027 sur revenus 2026, loi de finances adopté
 - **Accueil** (`index.html`) : les trois façons de commencer, avec des exemples calculés au barème en vigueur. Le simulateur est sur `depuis-tjm.html` ; un ancien lien arrivé à la racine y est redirigé.
 - **Thème clair ou sombre** : celui du système par défaut, puis le choix fait dans l'en-tête, mémorisé dans le navigateur.
 - **Équivalent salaire** (page `depuis-salaire.html`) : à partir d'un salaire brut annuel (et, facultatifs : RTT, congés en plus, titres-restaurant, intéressement, autres avantages, mutuelle payée en freelance), le TJM qui donne le même net dans chaque statut, pour un nombre de jours facturés et avec une prime de risque facultative.
-- **Prélèvements sociaux en SASU IR** (case 5HY) : 9,7 % ou 18,6 %, avec un scénario de référence à 0 %, contesté par l'administration (réponse ministérielle du 02/06/2026).
+- **Prélèvements sociaux en SASU IR** (case 5HY) : 18,6 % par défaut, 9,7 %, ou 0 % si on le choisit, taux contesté par l'administration (réponse ministérielle du 02/06/2026).
 
 ## Développement
 

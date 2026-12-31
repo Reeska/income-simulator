@@ -1,7 +1,7 @@
 // Exemples chiffrés de la page d'accueil, calculés avec le barème en vigueur plutôt qu'écrits en dur
 import { simuler, motifExclusion } from "./simulation";
 import type { Saisie } from "./simulation";
-import { construireColonnes, synthetiser, principalDe } from "./colonnes";
+import { construireColonnes, synthetiser } from "./colonnes";
 import { avantagesAnnuels, netCdiPour, tjmEquivalents } from "./cdi";
 import { TAUX_PS_PATRI } from "./calculs";
 import { MUTUELLE_FREELANCE, JOURS_OUVRES, JOURS_CONGES } from "./bareme2027";
@@ -18,10 +18,10 @@ const foyerSeul = (chargesMois: number): Omit<Saisie, "ca"> => ({
 export function exempleTjm({ tjm, jours, chargesMois } = EXEMPLE_TJM) {
   const saisie: Saisie = { ...foyerSeul(chargesMois), ca: tjm * jours };
   const cols = construireColonnes(simuler(saisie), { charges: saisie.charges, salaireBrut: 0, tauxPS: saisie.tauxPS });
-  const meilleur = principalDe(synthetiser(cols));
-  // Les scénarios d'hypothèse contestée ne figurent pas dans l'exemple ; les exclus y sont signalés sans net
-  const classables = cols.filter(c => !c.hypothese && !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
-  const statuts = [...classables, ...cols.filter(c => !c.hypothese && motifExclusion(c.r))].map(c => ({
+  const meilleur = synthetiser(cols).gagnant;
+  // Les exclus sont signalés sans net
+  const classables = cols.filter(c => !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
+  const statuts = [...classables, ...cols.filter(c => motifExclusion(c.r))].map(c => ({
     key: c.key, nom: c.label, exclu: motifExclusion(c.r), net: motifExclusion(c.r) ? null : Math.round(c.comparable),
   }));
   const suivant = classables.find(c => c !== meilleur) ?? null;

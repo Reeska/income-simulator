@@ -1,7 +1,7 @@
 import { useState, useId, useEffect } from "react";
 import { PLAFOND_MICRO } from "../lib/calculs";
 import { fmt } from "../lib/format";
-import { nomColonne, principalDe } from "../lib/colonnes";
+import { nomColonne } from "../lib/colonnes";
 import { motifExclusion } from "../lib/simulation";
 
 export const Tooltip = ({ children, lines }) => {
@@ -85,8 +85,6 @@ export const Field = ({ label, hint, value, onChange, highlight, prefix = "€",
 export const EcartCell = ({ exclu, gagne, diff }) => {
   if (exclu) return <td>hors classement</td>;
   if (gagne) return <td className="zero">✓ meilleur</td>;
-  // un scénario d'hypothèse peut dépasser le meilleur choix : on montre l'écart sans le classer
-  if (diff > 0) return <td className="hyp-diff">+ {fmt(diff)}<span className="col-sub">hypothèse</span></td>;
   return <td className="neg">− {fmt(Math.abs(diff))}</td>;
 };
 
@@ -111,17 +109,13 @@ export const AlerteTresorerie = ({ colonnes }) => (
 );
 
 // Résumé du meilleur choix : grande carte (collée en haut sur ordinateur) et barre compacte sur mobile.
-// Si le gagnant repose sur une hypothèse à confirmer, c'est le meilleur choix hors hypothèse qui est mis en avant.
-// Même libellé que la grande carte : une hypothèse n'est jamais présentée comme un simple « Meilleur choix »
 export const SyntheseMini = ({ synthese, variante }) => {
-  const fiable = principalDe(synthese);
-  const principal = fiable ?? synthese.gagnant;
+  const principal = synthese.gagnant;
   if (!principal) return null;
-  const libelle = !fiable ? "Seul scénario classable" : synthese.gagnant.hypothese ? "Meilleur choix hors hypothèse" : "Meilleur choix";
   return (
     <div className={`synthese-mini ${variante}`} aria-hidden="true">
       <div>
-        <div className="synthese-lbl">{libelle}</div>
+        <div className="synthese-lbl">Meilleur choix</div>
         <div className="synthese-mini-nom">{nomColonne(principal)}{principal.hypothese && <> <span className="hyp-badge">hypothèse</span></>}</div>
       </div>
       <div className="synthese-mini-val">{fmt(principal.comparable / 12)} <small>/ mois</small></div>
@@ -141,36 +135,20 @@ export const SyntheseCollee = ({ synthese, cible }) => {
 };
 
 export const Synthese = ({ synthese }) => {
-  const { gagnant, deuxieme, ecart, gagnantFiable, deuxiemeFiable, ecartFiable, exclus } = synthese;
-  const reference = gagnant?.hypothese ? gagnant : null;           // scénario de référence, relégué en second plan
-  const principal = reference ? gagnantFiable : gagnant;           // option mise en avant
-  const suivant   = reference ? deuxiemeFiable : deuxieme;
-  const ecartPrincipal = reference ? ecartFiable : ecart;
-  const horsClassement = exclus.length > 0 && (
-    <p className="synthese-sub">
-      Hors classement : {exclus.map(({ colonne, motif }) => `${nomColonne(colonne)} (${MOTIFS[motif].toLowerCase()})`).join(" · ")}
-    </p>
-  );
+  const { gagnant, deuxieme, ecart, exclus } = synthese;
   return (
     <section className="synthese" aria-label="Synthèse : meilleur choix" aria-live="polite">
       <div className="synthese-main">
-        {principal ? (
+        {gagnant ? (
           <>
-            <span className="synthese-lbl">{reference ? "Meilleur choix hors hypothèse" : "Meilleur choix"}</span>
-            <strong className="synthese-nom">{nomColonne(principal)}</strong>
-            <span className="synthese-mois-fort">{fmt(principal.comparable / 12)} <small>net / mois</small></span>
-            <span className="synthese-val">
-              {fmt(principal.comparable)} / an
-              {ecartPrincipal !== null && <> · <span className="synthese-ecart">+ {fmt(ecartPrincipal)}</span> vs {nomColonne(suivant)}</>}
-            </span>
-          </>
-        ) : gagnant ? (
-          <>
-            <span className="synthese-lbl">Seul scénario classable</span>
+            <span className="synthese-lbl">Meilleur choix</span>
             <strong className="synthese-nom">{nomColonne(gagnant)}</strong>
-            <span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span>
+            {gagnant.hypothese && <span className="hyp-badge" title={HYPOTHESE_PS0}>Hypothèse contestée</span>}
             <span className="synthese-mois-fort">{fmt(gagnant.comparable / 12)} <small>net / mois</small></span>
-            <span className="synthese-val">Il repose sur une hypothèse à confirmer.</span>
+            <span className="synthese-val">
+              {fmt(gagnant.comparable)} / an
+              {ecart !== null && <> · <span className="synthese-ecart">+ {fmt(ecart)}</span> vs {nomColonne(deuxieme)}</>}
+            </span>
           </>
         ) : (
           <>
@@ -179,33 +157,26 @@ export const Synthese = ({ synthese }) => {
             <span className="synthese-val">CA nul, trésorerie négative ou plafond dépassé : voir les alertes ci-dessous.</span>
           </>
         )}
-        {!reference && horsClassement}
-      </div>
-      {reference && principal && (
-        <div className="synthese-ref">
-          <span className="hyp-badge" title={HYPOTHESE_PS0}>Hypothèse contestée</span>
-          <span className="synthese-ref-nom">{nomColonne(reference)}</span>
-          <span className="synthese-ref-val">{fmt(reference.comparable / 12)} <small>/ mois</small></span>
+        {exclus.length > 0 && (
           <p className="synthese-sub">
-            + {fmt(reference.comparable - principal.comparable)} / an si aucun prélèvement social n'est dû sur le bénéfice.
-            L'administration applique 18,6 % au président non rémunéré : scénario de référence seulement.
+            Hors classement : {exclus.map(({ colonne, motif }) => `${nomColonne(colonne)} (${MOTIFS[motif].toLowerCase()})`).join(" · ")}
           </p>
-          {horsClassement}
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 };
 
 // Classement en barres, du meilleur net au moins bon ; exclus et hypothèses signalés
+// (une hypothèse choisie par l'utilisateur est classée comme les autres)
 export const Classement = ({ cols, synthese }) => {
-  const principal = principalDe(synthese);
+  const principal = synthese.gagnant;
   const max = Math.max(...cols.map(c => c.comparable), 1);
   const lignes = [...cols].sort((a, b) => b.comparable - a.comparable).map(c => {
     const motif = motifExclusion(c.r);
-    const etat = motif ? "exclu" : c.hypothese ? "hyp" : c === principal ? "best" : "";
-    const mention = motif ? "hors classement" : c.hypothese ? "hypothèse" : c === principal ? "meilleur choix" : null;
-    const delta = !motif && !c.hypothese && principal && c !== principal ? c.comparable - principal.comparable : null;
+    const etat = motif ? "exclu" : c === principal ? "best" : "";
+    const mention = [motif ? "hors classement" : c === principal ? "meilleur choix" : null, c.hypothese ? "hypothèse" : null].filter(Boolean).join(" · ");
+    const delta = !motif && principal && c !== principal ? c.comparable - principal.comparable : null;
     return { c, etat, mention, delta, largeur: `${Math.max(0, c.comparable / max) * 100}%` };
   });
   return (
@@ -263,7 +234,7 @@ export const DetailMobile = ({ cols, principal, motifs, lignes }) => {
       </div>
       {(c.hypothese || motifs[i]) && (
         <p className="detail-mobile-note">
-          {c.hypothese ? "Scénario de référence : hypothèse contestée par l'administration." : `Hors classement : ${MOTIFS[motifs[i]].toLowerCase()}.`}
+          {c.hypothese ? "Hypothèse contestée par l'administration." : `Hors classement : ${MOTIFS[motifs[i]].toLowerCase()}.`}
         </p>
       )}
       <ul>

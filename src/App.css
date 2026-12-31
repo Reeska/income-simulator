@@ -286,16 +286,12 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
   border: 1px solid var(--border); background: var(--border);
 }
 .synthese-main { flex: 3 1 340px; background: var(--surface); padding: 1.5rem 1.75rem; display: flex; flex-direction: column; gap: 0.35rem; }
-.synthese-ref { flex: 2 1 240px; background: var(--surface-alt); padding: 1.5rem; display: flex; flex-direction: column; gap: 0.4rem; }
 .synthese-lbl { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .synthese-nom { font-family: var(--font-display); font-weight: 600; font-size: 2rem; line-height: 1.15; color: var(--ink); }
 .synthese-mois-fort { font-family: var(--font-display); font-size: clamp(2.6rem, 6vw, 4rem); font-weight: 500; line-height: 1.05; color: var(--accent); }
 .synthese-mois-fort small { font-family: var(--font); font-size: 1rem; font-weight: 400; color: var(--muted); }
 .synthese-val { font-size: 0.9rem; color: var(--ink-2); }
 .synthese-ecart { color: var(--pos); font-weight: 600; }
-.synthese-ref-nom { font-weight: 600; font-size: 0.95rem; }
-.synthese-ref-val { font-family: var(--font-display); font-size: 1.8rem; font-weight: 500; color: var(--ink-2); line-height: 1.15; }
-.synthese-ref-val small { font-family: var(--font); font-size: 0.85rem; color: var(--muted); }
 .synthese-sub { font-size: 0.8rem; color: var(--muted); }
 .synthese-sub strong { color: var(--ink-2); font-weight: 600; }
 .hyp-badge {
@@ -316,7 +312,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
 .synthese-mini-val small { font-family: var(--font); font-size: 0.8rem; font-weight: 400; color: var(--muted); }
 @media (max-width: 959px) {
   .synthese-mini.mobile { display: flex; position: sticky; top: 0; z-index: 60; }
-  .synthese-main, .synthese-ref { padding: 1.1rem 1.1rem; }
+  .synthese-main { padding: 1.1rem 1.1rem; }
 }
 
 /* ── Panneaux de résultats ── */
@@ -341,8 +337,6 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
 .classement .best .cl-bar { background: var(--accent-fill); }
 .classement .best .cl-nom small { color: var(--pos); }
 .classement .best .cl-val { font-weight: 700; }
-.classement .hyp .cl-bar { background: transparent; border: 1px dashed var(--accent); }
-.classement .hyp .cl-nom small { color: var(--hyp); }
 .classement .exclu .cl-bar { background: repeating-linear-gradient(135deg, var(--border-strong) 0 6px, var(--fill) 6px 12px); }
 .classement .exclu .cl-nom, .classement .exclu .cl-val { color: var(--muted); }
 .classement .exclu .cl-nom small { color: var(--warn); }
@@ -542,7 +536,6 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 
 /* ── Détail du calcul : tableau sur grand écran, un statut à la fois sur mobile ── */
 .detail-mobile { display: none; }
-.comp-table td.hyp-diff { color: var(--hyp); font-weight: 600; }
 .comp-table td .col-sub { display: block; font-size: 0.72rem; font-weight: 400; }
 @media (max-width: 640px) {
   .desktop-only, .comp-table { display: none; }
