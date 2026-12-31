@@ -81,6 +81,16 @@ describe("serveur MCP", () => {
     }
   });
 
+  it("donne les mêmes totaux que le site quand il y a d'autres revenus, sauf en couple", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 70000, autresRevenusAnnuels: 30000 })).json();
+    expect(r.impotSurAutresRevenus).toBeGreaterThan(0);
+    for (const s of r.statuts.filter((s: { exclu: string | null }) => !s.exclu)) {
+      expect(Math.abs(s.netTousRevenusAnnuel - (s.netAnnuel + 30000 - r.impotSurAutresRevenus)), s.id).toBeLessThanOrEqual(1);
+    }
+    const couple = (await appeler("simuler", { chiffreAffairesAnnuel: 70000, autresRevenusAnnuels: 30000, situation: "couple" })).json();
+    expect(couple.statuts.every((s: object) => !("netTousRevenusAnnuel" in s))).toBe(true);
+  });
+
   it("ne classe ni l'hypothèse à 0 % ni la micro au-delà du plafond", async () => {
     const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000 })).json();
     const par = Object.fromEntries(r.statuts.map((s: { id: string }) => [s.id, s]));

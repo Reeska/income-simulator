@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { partsFoyer, PLAFOND_CESU, PLAFOND_MICRO, TAUX_PS_PATRI, TAUX_PS_PRO } from "../src/lib/calculs";
 import { ANNEE_IMPOSITION, ANNEE_REVENUS } from "../src/lib/bareme2027";
-import { construireColonnes, synthetiser, nomColonne, principalDe } from "../src/lib/colonnes";
+import { construireColonnes, synthetiser, nomColonne, principalDe, netTousRevenus } from "../src/lib/colonnes";
 import type { Colonne } from "../src/lib/colonnes";
 import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";
 import type { Convention } from "../src/lib/simulation";
@@ -118,7 +118,7 @@ function calculer(s: Situation) {
     alertes.push(`SASU IR PS ${pctFr(TAUX_PS_PRO)} suppose que le bénéfice relève d'une activité professionnelle. Sans salaire, l'administration applique ${pctFr(TAUX_PS_PATRI)} : le préciser avec ce résultat.`);
   }
   if (s.autresRevenusAnnuels > 0) {
-    alertes.push("impotSurLeRevenu, netAnnuel et netMensuel ne retiennent que la part due à l'activité : l'impôt sur les autres revenus n'est pas déduit (impôt total du foyer : impotTotalDuFoyer). Ne pas additionner un net et les autres revenus en présentant le total comme un revenu du foyer après impôt.");
+    alertes.push("impotSurLeRevenu, netAnnuel et netMensuel ne retiennent que la part due à l'activité : l'impôt sur les autres revenus n'est pas déduit (il est dans impotSurAutresRevenus). Ne pas additionner soi-même un net et les autres revenus : quand netTousRevenusAnnuel est présent (personne seule ou parent isolé), c'est ce total qu'il faut donner, hors prélèvements sociaux et crédits d'impôt sur ces revenus.");
   }
   if (s.revenusEtrangersAnnuels > 0) {
     alertes.push("Revenus étrangers au taux effectif : ils ne sont ni imposés en France ni comptés dans les nets affichés. Cela suppose un crédit d'impôt égal à l'impôt français, à confirmer selon la convention fiscale et la nature du revenu. Prélèvements sociaux sur ces revenus non modélisés.");
@@ -133,9 +133,11 @@ function calculer(s: Situation) {
   return { cols, meilleur, parts, convention, alertes };
 }
 
-function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
+function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[], s: Situation) {
   const motif = motifExclusion(c.r);
   const rang = classes.indexOf(c);
+  // Même total que sur le site : absent en couple, sans autres revenus ou pour un scénario exclu
+  const tousRevenus = netTousRevenus(c, s.autresRevenusAnnuels, s.situation);
   return {
     id: c.key,
     nom: nomColonne(c),
@@ -145,6 +147,7 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[]) {
     // null : un scénario exclu n'a pas de net à présenter
     netAnnuel: motif ? null : euros(c.comparable),
     netMensuel: motif ? null : euros(c.comparable / 12),
+    ...(tousRevenus === null ? {} : { netTousRevenusAnnuel: euros(tousRevenus), netTousRevenusMensuel: euros(tousRevenus / 12) }),
     ecartAvecMeilleur: meilleur && !motif ? euros(c.comparable - meilleur.comparable) : null,
     detail: {
       revenuImposable: euros(c.r.revenuFiscal),
@@ -195,7 +198,9 @@ export function outilSimuler({ tjm, joursFactures, chiffreAffairesAnnuel, ...res
   const classes = cols.filter(c => !c.hypothese && !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
   return {
     meilleur: meilleur ? { nom: nomColonne(meilleur), netAnnuel: euros(meilleur.comparable), netMensuel: euros(meilleur.comparable / 12) } : null,
-    statuts: cols.map(c => statut(c, meilleur, classes)),
+    statuts: cols.map(c => statut(c, meilleur, classes, s)),
+    // Le même pour tous les statuts ; non déduit de netAnnuel
+    ...(s.autresRevenusAnnuels > 0 ? { impotSurAutresRevenus: euros(cols[0]!.r.irSansActivite) } : {}),
     saisieRetenue: { ...s, ...(tjm === undefined ? {} : { tjm, joursFactures }), parts, convention },
     lienPartage: lienDe(site, s, tjm ?? 0, joursFactures ?? 0, parts, convention),
     alertes,
