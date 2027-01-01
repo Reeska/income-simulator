@@ -55,7 +55,7 @@ const SCENARIOS = {
   }],
   "salaire non finançable": [{ ca: 20000, salaireBrut: 30000 }, {
     sasu: [-9043.76, 0, 9280, 0], sasuPS97: [-8741.16, 0, 9280, 0],
-    sasuPS0: [-7400, 0, 11800, 0], eurl: [10933.47, 0, 8224.83, 0],
+    sasuPS0: [-7400, 0, 11800, 0], eurl: [10733.64, 0, 8025, 0],
     micro: [14880, 0, 13200, 0], sasuIS: [31104.53, 584.11, 26670, 0.11], bareme: [31104.53, 584.11, 26670, 0.11],
   }],
   "loyer au régime réel, 3 parts": [{ loyer: 1500, parts: 3 }, {
@@ -767,5 +767,37 @@ describe("EURL à l'IS", () => {
     const c = construireColonnes(s, { charges: 10000, salaireBrut: 0, tauxPS: 0.186 }).find(c => c.key === "eurlIS");
     const retraits = 10000 + c.cotisations.total + c.is.total + c.dividendes.total + c.r.ir + c.r.psFoncier;
     expect(100000 - retraits).toBeCloseTo(c.comparable, 6);
+  });
+});
+
+describe("cotisations minimales du gérant d'EURL", () => {
+  const MIN = 1255;
+  it("EURL IR : le minimum s'applique à un petit bénéfice, pas à un grand", () => {
+    const petit = calcEurl(3000, 0, 0, 0, 0, 1);
+    expect(petit.cotisTNS).toBe(MIN);
+    expect(petit.bicNet).toBe(3000 - MIN);
+    expect(petit.auMinimum).toBe(true);
+    const grand = calcEurl(100000, 0, 0, 0, 0, 1);
+    expect(grand.cotisTNS).toBeCloseTo(100000 * 0.45 / 1.45, 6);
+    expect(grand.auMinimum).toBe(false);
+  });
+  it("un CA qui ne paie pas le minimum exclut l'EURL", () => {
+    expect(motifExclusion(calcEurl(1000, 0, 0, 0, 0, 1))).toBe("tresorerie");
+    expect(motifExclusion(calcEurlIS(1000, 0, 0, 0, 0, 1000, 0, 1))).toBe("tresorerie");
+  });
+  it("sans chiffre d'affaires, rien n'est compté", () => {
+    expect(calcEurl(0, 0, 0, 0, 0, 1).cotisTNS).toBe(0);
+    expect(calcEurlIS(0, 0, 0, 0, 0, 1000, 0, 1).cotisComplement).toBe(0);
+  });
+  it("EURL IS : la société paie le complément, déductible du résultat", () => {
+    const r = calcEurlIS(50000, 0, 0, 0, 0, 1e7, 0, 1);
+    expect(r.cotisComplement).toBeCloseTo(MIN, 6);
+    expect(r.resultatFiscal).toBeCloseTo(50000 - MIN, 6);
+  });
+  it("EURL IS : les cotisations déjà dues sur rémunération et dividendes comptent dans le minimum", () => {
+    const r = calcEurlIS(5000, 0, 0, 0, 1000, 20000, 0, 1);
+    expect(r.cotisDividendes).toBeGreaterThan(0);
+    expect(r.cotisRemuneration + r.cotisDividendes + r.cotisComplement).toBeCloseTo(MIN, 6);
+    expect(calcEurlIS(100000, 0, 0, 0, 24000, 1000, 0, 1).cotisComplement).toBe(0);
   });
 });

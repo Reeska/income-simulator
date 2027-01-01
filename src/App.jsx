@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from "react";
 import "./App.css";
 import {
-  TAUX_PS_PRO, TAUX_PS_PATRI, TAUX_PS_FONCIER, partsFoyer, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, PFU, SEUIL_DIVIDENDES_TNS,
+  TAUX_PS_PRO, TAUX_PS_PATRI, TAUX_PS_FONCIER, partsFoyer, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, PFU, SEUIL_DIVIDENDES_TNS, COTIS_MIN_TNS,
 } from "./lib/calculs";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2027";
 import { fmt, pctFr } from "./lib/format";
@@ -399,6 +399,7 @@ export default function Simulator() {
             L'IR déduit est le supplément d'impôt dû à l'activité, au-delà de celui des autres revenus du foyer.<br />
             <strong>SASU IR</strong> : assimilé salarié, ~{pctFr(TAUX_PATRONAL)} patronales, ~{pctFr(TAUX_SALARIAL)} salariales, abattement 10% frais pros sur salaire.<br />
             <strong>EURL IR</strong> : gérant TNS, cotisations ~{pctFr(TNS_SUR_NET)} de la rémunération nette, pas d'abattement 10%.<br />
+            <strong>EURL IR et IS</strong> : cotisations d'au moins {fmt(COTIS_MIN_TNS)} par an.<br />
             <strong>EURL IS</strong> : rémunération du gérant et cotisations déductibles, abattement 10%, IS comme en SASU, dividendes au-delà de {pctFr(SEUIL_DIVIDENDES_TNS)} du capital soumis aux cotisations TNS, PFU ou barème selon le plus favorable.<br />
             <strong>Micro BNC</strong> : abattement forfaitaire 34%, cotisations URSSAF ~{pctFr(COTIS_MICRO)} du CA, plafond {fmt(PLAFOND_MICRO)}/an.<br />
             <strong>SASU IS</strong> : salaire déductible, IS 15% jusqu'à 42 500 € puis 25%, dividendes soumis à la flat tax {pctFr(PFU)} (PFU 2026) ou au barème selon le plus favorable. Hypothèse : résultat après IS distribué en totalité.<br />

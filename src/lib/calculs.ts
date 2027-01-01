@@ -1,10 +1,10 @@
 // Calculs fiscaux et sociaux du simulateur (aucune dépendance à React).
 
 import {
-  TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER,
+  TRANCHES, COTIS_MICRO, COTIS_MIN_TNS, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER,
   ABATT_FRAIS_MIN, ABATT_FRAIS_MAX, PLAFOND_DEMI_PART, PLAFOND_ISOLE, DECOTE_TAUX, DECOTE_SEUL, DECOTE_COUPLE, CEHR,
 } from "./bareme2027";
-export { TRANCHES, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER };
+export { TRANCHES, COTIS_MICRO, COTIS_MIN_TNS, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER };
 
 // Le foyer peut être un nombre de parts (situation déduite : couple à partir de 2 parts)
 // ou { parts, situation, alterneSeule } avec situation = "seul" | "couple" | "isole" (parent isolé)
@@ -147,11 +147,16 @@ export function calcSasu(ca: number, charges: number, loyer: number, exonere: nu
 // Cotis TNS ≈ 45 % du net → net = BIC / 1.45 ; cotis = BIC × 0.45/1.45
 export const TNS_SUR_NET = 0.45;
 
+// Plancher des cotisations TNS d'une année d'activité. Sans chiffre d'affaires, il n'y a pas de scénario à chiffrer.
+const plancherTNS = (ca: number) => (ca > 0 ? COTIS_MIN_TNS : 0);
+
 export function calcEurl(ca: number, charges: number, loyer: number, exonere: number, autresRev: number, parts: Foyer) {
   const bicBrut      = Math.max(0, ca - charges - loyer - exonere); // rémunération NON déductible
-  const bicNet       = bicBrut / (1 + TNS_SUR_NET);       // net après cotis TNS
-  const cotisTNS     = bicBrut - bicNet;
-  // Négative seulement si loyer, CESU, frais remboursés et charges dépassent le CA
+  const forfait      = bicBrut - bicBrut / (1 + TNS_SUR_NET);
+  const cotisTNS     = Math.max(plancherTNS(ca), forfait);
+  const auMinimum    = cotisTNS > forfait;
+  const bicNet       = Math.max(0, bicBrut - cotisTNS);   // net après cotis TNS
+  // Négative si loyer, CESU, frais remboursés et charges dépassent le CA, ou si le reste ne paie pas le minimum
   const tresorerie   = ca - charges - loyer - exonere - bicNet - cotisTNS;
   // loyer reçu = revenu foncier imposable personnellement
   const loyerImp     = loyerImposable(loyer);
@@ -159,7 +164,7 @@ export function calcEurl(ca: number, charges: number, loyer: number, exonere: nu
   const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const psFoncier    = loyerImp * TAUX_PS_FONCIER;
   const disponible   = bicNet + loyer + exonere - ir - psFoncier;
-  return { tresorerie, cotisTNS, bicBrut, bicNet, loyerImp, psFoncier, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
+  return { tresorerie, cotisTNS, auMinimum, bicBrut, bicNet, loyerImp, psFoncier, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
@@ -263,14 +268,24 @@ export const SEUIL_DIVIDENDES_TNS = 0.10;
 // `capital` : capital social + primes d'émission + solde moyen annuel du compte courant d'associé
 export function calcEurlIS(ca: number, charges: number, loyer: number, exonere: number, remuneration: number, capital: number, autresRev: number, parts: Foyer, bareme = false) {
   const cotisRemuneration = remuneration * TNS_SUR_NET;
-  const tresorerie        = ca - charges - loyer - exonere - remuneration - cotisRemuneration;
+  const avantComplement   = ca - charges - loyer - exonere - remuneration - cotisRemuneration;
+  const seuil             = Math.max(0, capital) * SEUIL_DIVIDENDES_TNS;
+  // Même convention que l'EURL à l'IR : cotisations = 45 % de ce qui reste après elles
+  const surDividendes     = (dividendes: number) => Math.max(0, dividendes - seuil) * TNS_SUR_NET / (1 + TNS_SUR_NET);
+  // Complément jusqu'au minimum, payé par la société et déductible. Il réduit les dividendes, donc leurs
+  // cotisations : on l'ajuste jusqu'à stabilité (l'écart est divisé par 3 au moins à chaque passage)
+  let cotisComplement = 0;
+  for (let i = 0; i < 30; i++) {
+    const resultat = Math.max(0, avantComplement - cotisComplement);
+    cotisComplement = Math.max(0, plancherTNS(ca) - cotisRemuneration - surDividendes(resultat - calcIS(resultat)));
+  }
+  const tresorerie        = avantComplement - cotisComplement;
   const resultatFiscal    = Math.max(0, tresorerie);
   const is                = calcIS(resultatFiscal);
   const dividendesBruts   = resultatFiscal - is;
-  const dividendesSousSeuil = Math.min(dividendesBruts, Math.max(0, capital) * SEUIL_DIVIDENDES_TNS);
+  const dividendesSousSeuil = Math.min(dividendesBruts, seuil);
   const dividendesAuDela  = dividendesBruts - dividendesSousSeuil;
-  // Même convention que l'EURL à l'IR : cotisations = 45 % de ce qui reste après elles
-  const cotisDividendes   = dividendesAuDela * TNS_SUR_NET / (1 + TNS_SUR_NET);
+  const cotisDividendes   = surDividendes(dividendesBruts);
   const psDividendes      = dividendesSousSeuil * PS_DIV;
   const irForfaitaire     = bareme ? 0 : dividendesBruts * PFU_IR;
   // Barème : abattement 40 %, et CSG déductible sur la seule part soumise aux prélèvements sociaux.
@@ -279,7 +294,7 @@ export function calcEurlIS(ca: number, charges: number, loyer: number, exonere: 
   const dividendesNets    = dividendesBruts - cotisDividendes - psDividendes - irForfaitaire;
   const salaireNet        = remuneration;
   const perso = netPersonnelIS({ salaireNet }, dividendesImp, dividendesNets, loyer, exonere, autresRev, parts);
-  return { bareme, tresorerie, resultatFiscal, is, salaireNet, cotisRemuneration, cotisDividendes, dividendesBruts,
+  return { bareme, tresorerie, resultatFiscal, is, salaireNet, cotisRemuneration, cotisDividendes, cotisComplement, dividendesBruts,
            dividendesSousSeuil, dividendesAuDela, psDividendes, irForfaitaire, dividendesImp, dividendesNets, ...perso };
 }
 
