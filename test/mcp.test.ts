@@ -197,6 +197,12 @@ describe("serveur MCP", () => {
     expect(ouvrir(ancien)).toMatchObject({ ca: 100000, revActivite: 0, exonerePuma: false });
   });
 
+  it("donne dans un balayage la taxe PUMa de chaque point", async () => {
+    const r = (await appeler("balayer", { parametre: "chiffreAffairesAnnuel", de: 20000, a: 100000, points: 2 })).json();
+    expect(r.points[0]).not.toHaveProperty("taxesPuma");
+    expect(r.points[1].taxesPuma).toMatchObject({ sasu: 4938, sasuIS: 3589 });
+  });
+
   it("rappelle dans un balayage les valeurs retenues et les alertes", async () => {
     const r = (await appeler("balayer", { chiffreAffairesAnnuel: 106000, parametre: "cesuMensuel", de: 0, a: 1000, points: 3 })).json();
     expect(r.saisieRetenue).toMatchObject({ parts: 1, conventions: ["aucune"], salaireBrutMensuel: 0 });

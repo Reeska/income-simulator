@@ -31,16 +31,16 @@ import { simuler, rangDe, netComparable, motifExclusion, classer, meilleur } fro
 
 const BASE = { ca: 106000, charges: 7000, loyer: 700, cesu: 100, salaireBrut: 0, autresRev: 0, parts: 1.5 };
 
-// [disponible, ir, revenuFiscal, tmi]
+// [disponible, ir, revenuFiscal, tmi] ; en SASU IR à 18,6 % sans salaire, disponible après la taxe PUMa
 const SCENARIOS = {
   "défaut": [{}, {
-    sasu: [60301.92, 21058.32, 95280, 0.3], sasuPS97: [68258.52, 21058.32, 95280, 0.3],
+    sasu: [55670.67, 21058.32, 95280, 0.3], sasuPS97: [68258.52, 21058.32, 95280, 0.3],
     sasuPS0: [76908.48, 22091.52, 97800, 0.3], eurl: [57802.35, 12000.94, 69013.17, 0.3],
     micro: [66579.01, 12284.99, 69960, 0.3], sasuIS: [54045.69, 0, 5880, 0], bareme: [58731.62, 4440.47, 43811.6, 0.11],
   }],
   // C1 : disponible et IR ne portent plus les 9 296,99 € dus sans l'activité
   "autres revenus 60 000 €": [{ autresRev: 60000 }, {
-    sasu: [44998.91, 36361.33, 155280, 0.41], sasuPS97: [52955.51, 36361.33, 155280, 0.41],
+    sasu: [40367.66, 36361.33, 155280, 0.41], sasuPS97: [52955.51, 36361.33, 155280, 0.41],
     sasuPS0: [61605.47, 37394.53, 157800, 0.41], eurl: [44211.36, 25591.93, 129013.17, 0.41],
     micro: [52883.87, 25980.13, 129960, 0.41], sasuIS: [52281.69, 1764, 65880, 0.3], bareme: [47912.80, 15259.29, 103811.6, 0.3],
   }],
@@ -60,7 +60,7 @@ const SCENARIOS = {
     micro: [14880, 0, 13200, 0], sasuIS: [31104.53, 584.11, 26670, 0.11], bareme: [31104.53, 584.11, 26670, 0.11],
   }],
   "loyer au régime réel, 3 parts": [{ loyer: 1500, parts: 3 }, {
-    sasu: [69127.22, 11933.98, 97800, 0.3], sasuPS97: [76229.42, 11933.98, 97800, 0.3],
+    sasu: [64332.17, 11933.98, 97800, 0.3], sasuPS97: [76229.42, 11933.98, 97800, 0.3],
     sasuPS0: [87066.02, 11933.98, 97800, 0.3], eurl: [65918.59, 4931.59, 74458.68, 0.11],
     micro: [74996.4, 3867.6, 69960, 0.11], sasuIS: [56302.05, 0, 18000, 0], bareme: [63225.55, 1281.3, 52101.2, 0.11],
   }],
@@ -149,7 +149,7 @@ describe("simulation", () => {
     expect(s.baremeGagne).toBe(true);
     expect(s.sasuIS_best).toBe(s.sasuIS_bareme);
     expect(simuler({ ...BASE, tauxPS: 0 }).sasu.disponible).toBeCloseTo(76908.48, 1);
-    expect(s.sasuPS186.disponible).toBeCloseTo(60301.92, 1);
+    expect(s.sasuPS186.disponible).toBeCloseTo(55670.67, 1);
   });
   it("ne déduit pas le loyer en SASU IR quand PS = 0 %", () => {
     expect(simuler({ ...BASE, tauxPS: 0 }).loyerSasu).toBe(0);
@@ -189,7 +189,7 @@ describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => 
   it("les autres revenus ne coûtent plus que l'effet de tranche", () => {
     const attendu = sans.sasu.disponible - avec.sasu.disponible;
     expect(attendu).toBeCloseTo(avec.sasu.ir - sans.sasu.ir, 6);
-    expect(avec.sasu.disponible).toBeCloseTo(44998.91, 1);
+    expect(avec.sasu.disponible).toBeCloseTo(40367.66, 1);
   });
 
   it("sans autres revenus, IR imputé = IR du foyer", () => {
@@ -301,11 +301,11 @@ describe("C3 — micro au-delà du plafond", () => {
   it("au-delà, elle n'a ni rang ni « meilleur », et les autres sont renumérotés", () => {
     const r = regimes(106000);
     expect(motifExclusion(r.micro)).toBe("plafond");
-    expect(classer(r)).toEqual({ sasu: 1, eurl: 3, micro: null, sasuIS: 2 }) // taxe PUMa en SASU IS;
+    expect(classer(r)).toEqual({ sasu: 3, eurl: 2, micro: null, sasuIS: 1 }); // taxe PUMa en SASU IR et IS
     const liste = Object.values(r);
     const { max, gagne } = meilleur(liste, liste.map(x => x.disponible));
-    expect(max).toBe(r.sasu.disponible); // et non les 69 007 € de la micro
-    expect(gagne).toEqual([true, false, false, false]);
+    expect(max).toBe(r.sasuIS.disponible); // et non les 69 007 € de la micro
+    expect(gagne).toEqual([false, false, false, true]);
   });
 
   it("dépassement déclaré ponctuel : la micro reste classée, avec le drapeau de dépassement", () => {
@@ -703,17 +703,17 @@ describe("classement sur le net comparable (charges d'exploitation de la micro i
   it("la micro n'est pas gagnante grâce à des charges qu'elle ne déduit pas", () => {
     const cols = construireColonnes(simuler(saisie), ctx);
     const micro = cols.find(c => c.key === "micro");
-    expect(micro.r.disponible).toBeGreaterThan(cols.find(c => c.key === "sasu").r.disponible); // trompeur à lui seul
+    expect(micro.r.disponible).toBeGreaterThan(cols.find(c => c.key === "sasuIS").r.disponible); // trompeur à lui seul
     expect(micro.comparable).toBeCloseTo(micro.r.disponible - 7000, 6);
     const sy = synthetiser(cols);
     expect(sy.gagnant.key).not.toBe("micro");
-    expect(sy.gagnant.key).toBe("sasu");
-    expect(micro.comparable).toBeLessThan(cols.find(c => c.key === "sasu").comparable);
+    expect(sy.gagnant.key).toBe("sasuIS");
+    expect(micro.comparable).toBeLessThan(cols.find(c => c.key === "sasuIS").comparable);
   });
   it("le rang des cartes suit le même classement", () => {
     const sim = simuler(saisie);
     const rangs = classer({ sasu: sim.sasu, eurl: sim.eurl, micro: sim.micro, sasuIS: sim.sasuIS_best }, 7000);
-    expect(rangs.micro).toBeGreaterThan(rangs.sasu);
+    expect(rangs.micro).toBeGreaterThan(rangs.sasuIS);
   });
   it("sans charges d'exploitation, le net comparable égale le net disponible", () => {
     const cols = construireColonnes(simuler({ ...saisie, charges: 0 }), { ...ctx, charges: 0 });
@@ -849,17 +849,24 @@ describe("taxe PUMa", () => {
     expect(simuler(base).eurlIS.taxePuma).toBe(0);
     expect(simuler({ ...base, capital: 1e7 }).eurlIS.taxePuma).toBeGreaterThan(0);
   });
-  it("SASU IR : signalée sans être déduite, et seulement à 18,6 %", () => {
+  it("SASU IR : déduite à 18,6 %, le bénéfice étant un revenu du patrimoine", () => {
     const s = simuler(base);
-    expect(s.sasu.pumaEventuelle).toBeCloseTo((100000 - 24030) * 0.065, 6);
-    expect(simuler({ ...base, exonerePuma: true }).sasu.disponible).toBe(s.sasu.disponible);
-    expect(simuler({ ...base, tauxPS: 0.097 }).sasu.pumaEventuelle).toBe(0);
+    expect(s.sasu.taxePuma).toBeCloseTo((100000 - 24030) * 0.065, 6);
+    expect(simuler({ ...base, exonerePuma: true }).sasu.disponible - s.sasu.disponible).toBeCloseTo(s.sasu.taxePuma, 6);
+    // Aux autres taux, le bénéfice compte comme un revenu d'activité
+    expect(simuler({ ...base, tauxPS: 0.097 }).sasu.taxePuma).toBe(0);
+    expect(simuler({ ...base, tauxPS: 0 }).sasu.taxePuma).toBe(0);
+  });
+  it("gérant d'EURL : au moins 450 heures de SMIC de revenus d'activité", () => {
+    const { eurlIS } = simuler({ ...base, capital: 1e7, remunGerant: 0 });
+    expect(eurlIS.taxePuma).toBeGreaterThan(0);
+    expect(eurlIS.taxePuma).toBeCloseTo(calcPuma(eurlIS.dividendesSousSeuil, 5409), 6);
   });
   it("le détail des deux modes la porte", () => {
     const sim = simuler(base);
     const cols = construireColonnes(sim, { charges: 0, salaireBrut: 0, tauxPS: 0.186 });
     const ligne = lignesDetail(cols, { ca: 100000, charges: 0, autresRev: 0, foyer: sim.foyer, motifs: cols.map(() => null) }).find(l => l.key === "puma");
-    expect(ligne.cellules.map(c => c.texte)).toEqual(["incertaine", null, null, `− ${fmt(sim.sasuIS_best.taxePuma)}`, null]);
+    expect(ligne.cellules.map(c => c.texte)).toEqual([`− ${fmt(sim.sasu.taxePuma)}`, null, null, `− ${fmt(sim.sasuIS_best.taxePuma)}`, null]);
     const sasuIS = cols.find(c => c.key === "sasuIS");
     const { retraits, net } = detailFreelance(sasuIS, 100000, 0);
     expect(100000 - retraits.reduce((t, l) => t + l.montant, 0)).toBeCloseTo(net, 6);

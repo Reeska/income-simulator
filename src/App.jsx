@@ -320,11 +320,11 @@ export default function Simulator() {
             <Classement cols={cols} synthese={synthese} />
           </section>
 
-          {(pumaComptee.length > 0 || sim.sasu.pumaEventuelle > 0) && (
+          {pumaComptee.length > 0 && (
             <div className="info-note">
               <strong>Taxe PUMa</strong> : elle vise les revenus du capital quand les revenus d'activité n'atteignent pas {fmt(PUMA.seuilActivite)} par an.
-              {pumaComptee.length > 0 && <> Déduite ici en {pumaComptee.map(c => `${c.label} (${fmt(c.r.taxePuma)})`).join(" et ")}.</>}
-              {sim.sasu.pumaEventuelle > 0 && <> En SASU IR, son application est incertaine : jusqu'à {fmt(sim.sasu.pumaEventuelle)}, <strong>non déduits</strong> du net.</>}
+              {" "}Déduite ici en {pumaComptee.map(c => `${c.label} (${fmt(c.r.taxePuma)})`).join(" et ")}.
+              {pumaComptee.some(c => c.key === "sasu") && <> En SASU IR, elle découle du taux de {pctFr(TAUX_PS_PATRI)} (bénéfice traité comme un revenu du patrimoine) : <strong>à faire confirmer</strong> par un expert-comptable.</>}
               {" "}Un autre revenu d'activité ou celui d'un conjoint marié ou pacsé peut la supprimer : voir « Foyer fiscal ».
             </div>
           )}

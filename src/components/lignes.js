@@ -51,12 +51,8 @@ export function lignesDetail(cols, { ca, charges, autresRev, foyer, motifs }) {
     autresRev > 0 && ligne("irFoyer", "Impôt total du foyer (IR)", c => cellule(moins(c.r.irFoyer), "red", null, c.r.irFoyer)),
     cols.some(c => c.r.psFoncier > 0) && ligne("psFoncier", `PS sur revenus fonciers (${pctFr(TAUX_PS_FONCIER)})`, c =>
       c.r.psFoncier > 0 ? cellule(moins(c.r.psFoncier), "red", null, c.r.psFoncier) : cellule(null, "red")),
-    cols.some(c => c.r.taxePuma > 0) && ligne("puma", "Taxe PUMa", c => {
-      if (c.r.taxePuma > 0) return cellule(moins(c.r.taxePuma), "red", null, c.r.taxePuma);
-      return c.r.pumaEventuelle > 0
-        ? cellule("incertaine", undefined, [{ label: "Non déduite : application incertaine" }, { label: "Montant si elle est due", value: moins(c.r.pumaEventuelle), red: true }])
-        : cellule(null, "red");
-    }),
+    cols.some(c => c.r.taxePuma > 0) && ligne("puma", "Taxe PUMa", c =>
+      c.r.taxePuma > 0 ? cellule(moins(c.r.taxePuma), "red", null, c.r.taxePuma) : cellule(null, "red")),
     ligne("avantImpot", "Net avant impôt personnel", c => {
       const net = c.r.disponible + c.r.ir + (c.psBnc || 0) + (c.r.psFoncier || 0) + (c.r.taxePuma || 0);
       return cellule(fmt(net), undefined, null, net);

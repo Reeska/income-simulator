@@ -108,9 +108,12 @@ export function getTMI(revenuFiscal: number, f: Foyer): number {
 // `exonere` : conjoint marié ou pacsé au-dessus du seuil, ou retraite, rente ou chômage perçus.
 export interface SituationPuma { activite?: number; exonere?: boolean }
 
-export function calcPuma(capital: number, activiteSociete: number, { activite = 0, exonere = false }: SituationPuma = {}): number {
+// `plancher` : un travailleur indépendant ne peut pas retenir moins que la plus faible de ses assiettes minimales
+// de cotisations (CSS art. L380-2, 6e alinéa)
+export function calcPuma(capital: number, activiteSociete: number, { activite = 0, exonere = false }: SituationPuma = {}, plancher = 0): number {
   if (exonere) return 0;
-  const reste = Math.max(0, 1 - (Math.max(0, activite) + Math.max(0, activiteSociete)) / PUMA.seuilActivite);
+  const revenus = Math.max(plancher, Math.max(0, activite) + Math.max(0, activiteSociete));
+  const reste = Math.max(0, 1 - revenus / PUMA.seuilActivite);
   return PUMA.taux * Math.max(0, Math.min(capital, PUMA.plafond) - PUMA.abattement) * reste;
 }
 
@@ -150,12 +153,13 @@ export function calcSasu(ca: number, charges: number, loyer: number, exonere: nu
   // Trésorerie réelle : on déduit les cotisations sociales (flux cash)
   const tresoAvantIR    = ca - charges - cotisPatronales - cotisSalariales;
   const psFoncier       = loyerImp * TAUX_PS_FONCIER;
-  const disponible      = tresoAvantIR - ir - ps - psFoncier;
-  // Si le bénéfice est un revenu du patrimoine (PS à 18,6 %), la taxe PUMa pourrait s'y appliquer. Aucune source
-  // consultée ne tranche : montant signalé, mais non déduit
-  const pumaEventuelle  = tauxPS === TAUX_PS_PATRI ? calcPuma(bicFiscal + loyerImp, salaireNet, puma) : 0;
+  // Taxe PUMa : à 18,6 %, le bénéfice est un revenu du patrimoine, donc du capital (CSS art. L380-2, « bénéfices
+  // non commerciaux non professionnels ») ; aux autres taux, il est traité comme un revenu d'activité
+  const patrimoine      = tauxPS === TAUX_PS_PATRI;
+  const taxePuma        = calcPuma(loyerImp + (patrimoine ? bicFiscal : 0), salaireNet + (patrimoine ? 0 : bicFiscal), puma);
+  const disponible      = tresoAvantIR - ir - ps - psFoncier - taxePuma;
   // Note : loyer et remboursements exonérés se neutralisent (charge société = revenu personnel)
-  return { cotisPatronales, cotisSalariales, salaireNet, bicFiscal, loyerImp, psFoncier, tresoAvantIR, tresorerie, ps, revenuFiscal, ir, irFoyer, irSansActivite, disponible, pumaEventuelle,
+  return { cotisPatronales, cotisSalariales, salaireNet, bicFiscal, loyerImp, psFoncier, tresoAvantIR, tresorerie, ps, revenuFiscal, ir, irFoyer, irSansActivite, disponible, taxePuma,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
@@ -289,7 +293,7 @@ function resultatSasuIS(ca: number, charges: number, loyer: number, exonere: num
 // capital et activite : revenus retenus pour la taxe PUMa, hors loyer
 interface Personnel {
   salaireNet: number; salaireImposable?: number; dividendesImp: number; dividendesHorsBareme: number;
-  dividendesNets: number; capital: number; activite: number; puma: SituationPuma;
+  dividendesNets: number; capital: number; activite: number; puma: SituationPuma; plancherActivite?: number;
 }
 function netPersonnelIS(p: Personnel, loyer: number, exonere: number, autresRev: number, parts: Foyer) {
   const brutImposable = p.salaireImposable ?? p.salaireNet;
@@ -298,7 +302,7 @@ function netPersonnelIS(p: Personnel, loyer: number, exonere: number, autresRev:
   const revenuFiscal = Math.max(0, salaireImp + p.dividendesImp + loyerImp + autresRev);
   const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts, p.dividendesHorsBareme);
   const psFoncier    = loyerImp * TAUX_PS_FONCIER;
-  const taxePuma     = calcPuma(p.capital + loyerImp, p.activite, p.puma);
+  const taxePuma     = calcPuma(p.capital + loyerImp, p.activite, p.puma, p.plancherActivite);
   const disponible   = p.salaireNet + p.dividendesNets + loyer + exonere - ir - psFoncier - taxePuma;
   return { salaireImp, taxePuma, horsBareme: p.dividendesHorsBareme, loyerImp, psFoncier, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts) };
@@ -372,6 +376,8 @@ export function calcEurlIS(ca: number, charges: number, loyer: number, exonere: 
     dividendesImp, dividendesHorsBareme: bareme ? dividendesBruts * ABATT_DIV : dividendesBruts, dividendesNets,
     // Les dividendes soumis aux cotisations comptent comme un revenu d'activité
     capital: dividendesSousSeuil, activite: remuneration + dividendesAuDela, puma,
+    // Le gérant est indépendant dès que la société a une activité
+    plancherActivite: ca > 0 ? COTIS_TNS.retraiteBase.plancher : 0,
   }, loyer, exonere, autresRev, parts);
   return { bareme, tresorerie, resultatFiscal, is, salaireNet, cotisRemuneration, cotisDividendes, dividendesBruts,
            dividendesSousSeuil, dividendesAuDela, psDividendes, irForfaitaire, dividendesImp, dividendesNets, ...perso };

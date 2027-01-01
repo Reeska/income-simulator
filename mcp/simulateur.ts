@@ -87,8 +87,8 @@ const euros = (n: number) => Math.round(n);
 const ALERTE_PS0 = "SASU IR PS 0 % : position contestée par l'administration, qui applique 18,6 % au président non rémunéré. À ce taux, ni le loyer ni les frais d'occupation ne sont comptés en SASU IR. Le dire avec ce résultat.";
 const ALERTE_CESU = `CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`;
 const ALERTE_REMUN_AUTO = "EURL IS : la rémunération du gérant n'a pas été donnée, elle est choisie automatiquement pour donner le meilleur net, sans tenir compte des droits à la retraite. Le dire avec ce résultat, avec son montant.";
-const ALERTE_PUMA = "Taxe PUMa déduite pour au moins un statut (detail.taxePuma), faute de revenus d'activité suffisants. Demander à la personne si elle a d'autres revenus d'activité en France, un conjoint marié ou pacsé qui travaille, une retraite ou du chômage : la taxe peut alors disparaître.";
-const ALERTE_PUMA_SASU_IR = "SASU IR : la taxe PUMa pourrait aussi être due (detail.taxePumaPossible). Son application au bénéfice d'une SASU à l'IR est incertaine : elle n'est pas déduite du net. Le dire avec ce résultat.";
+const ALERTE_PUMA = "Taxe PUMa déduite pour au moins un statut (detail.taxePuma ; dans un balayage, taxesPuma de chaque point), faute de revenus d'activité suffisants. Demander à la personne si elle a d'autres revenus d'activité en France, un conjoint marié ou pacsé qui travaille, une retraite ou du chômage : la taxe peut alors disparaître.";
+const ALERTE_PUMA_SASU_IR = "SASU IR à 18,6 % : la taxe PUMa est déduite du net, le bénéfice étant traité comme un revenu du patrimoine, visé par l'article L380-2. Aucune position de l'administration ne le confirme pour la SASU à l'IR : le dire avec ce résultat, à faire vérifier par un expert-comptable.";
 const AVERTISSEMENT = "Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.";
 export const SITE = "https://tedori.reeska.dev";
 const BAREME = { anneeImposition: ANNEE_IMPOSITION, anneeRevenus: ANNEE_REVENUS };
@@ -134,8 +134,7 @@ function calculer(s: Situation) {
   }
   const puma = Math.max(0, ...cols.map(c => c.r.taxePuma ?? 0));
   if (puma > 0) alertes.push(ALERTE_PUMA);
-  const eventuelle = cols.find(c => c.key === "sasu")?.r.pumaEventuelle ?? 0;
-  if (eventuelle > 0) alertes.push(ALERTE_PUMA_SASU_IR);
+  if ((cols.find(c => c.key === "sasu")?.r.taxePuma ?? 0) > 0) alertes.push(ALERTE_PUMA_SASU_IR);
   if (!meilleur) {
     alertes.push(
       s.chiffreAffairesAnnuel <= 0 ? "Chiffre d'affaires nul : aucun scénario à classer."
@@ -171,7 +170,6 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[], s: Sit
       impotSurLesSocietes: c.is ? euros(c.is.total) : 0,
       taxationDividendes: c.dividendes ? euros(c.dividendes.total) : 0,
       taxePuma: euros(c.r.taxePuma ?? 0),
-      ...(c.r.pumaEventuelle ? { taxePumaPossible: euros(c.r.pumaEventuelle) } : {}),
       recuHorsSalaire: euros(c.recus.total),
       salaireNet: c.salaireNet === null ? null : euros(c.salaireNet),
       ...(c.remunerationAuto === undefined ? {} : { remunerationAutomatique: true }),
@@ -240,8 +238,10 @@ export function outilBalayer({ parametre, de, a, points, ...base }: z.output<typ
   const resultats = calculs.map(({ valeur, cols, meilleur }) => {
     // Le montant que l'alerte de rémunération automatique demande de citer
     const auto = cols.find(c => c.remunerationAuto !== undefined)?.remunerationAuto;
+    const puma = cols.filter(c => (c.r.taxePuma ?? 0) > 0);
     return {
       valeur,
+      ...(puma.length === 0 ? {} : { taxesPuma: Object.fromEntries(puma.map(c => [c.key, euros(c.r.taxePuma!)])) }),
       ...(auto === undefined ? {} : { remunerationGerantAutomatiqueAnnuelle: euros(auto) }),
       meilleur: meilleur ? { id: meilleur.key, nom: nomColonne(meilleur), netAnnuel: euros(meilleur.comparable) } : null,
       // null : scénario hors classement à cette valeur
@@ -314,7 +314,7 @@ export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
   if (saisie.cesu * 12 > PLAFOND_CESU) alertes.push(ALERTE_CESU);
   if (lignes.some(l => l.colonne?.remunerationAuto !== undefined)) alertes.push(ALERTE_REMUN_AUTO);
   if (lignes.some(l => (l.colonne?.r.taxePuma ?? 0) > 0)) alertes.push("Taxe PUMa comptée pour au moins un statut, faute de revenus d'activité suffisants : demander si la personne a d'autres revenus d'activité en France, un conjoint marié ou pacsé qui travaille, une retraite ou du chômage.");
-  if (lignes.some(l => (l.colonne?.r.pumaEventuelle ?? 0) > 0)) alertes.push("SASU IR : la taxe PUMa pourrait aussi être due, ce qui est incertain ; elle n'est pas comptée dans le TJM.");
+  if (lignes.some(l => l.key === "sasu" && (l.colonne?.r.taxePuma ?? 0) > 0)) alertes.push("SASU IR à 18,6 % : le TJM compte la taxe PUMa, ce qu'aucune position de l'administration ne confirme : à faire vérifier par un expert-comptable.");
   if (s.tauxPrelevementsSociaux === 0) alertes.push(ALERTE_PS0);
   if (saisie.autresRev > 0) alertes.push("autresRevenusAnnuels ne doit pas contenir le salaire comparé.");
   if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0) {
