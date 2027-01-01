@@ -60,6 +60,27 @@ describe("serveur MCP", () => {
     });
   });
 
+  it("transmet la rémunération du gérant et le capital de l'EURL à l'IS, jusqu'au lien", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, remunerationGerantMensuelle: 4000, capitalEtCompteCourant: 5000 })).json();
+    const attendu = simuler({ ca: 106000, charges: 0, loyer: 0, cesu: 0, salaireBrut: 0, autresRev: 0, parts: 1, situation: "seul", tauxPS: 0.186, convention: "aucune", remunGerant: 48000, capital: 5000 });
+    const eurlIS = r.statuts.find((s: { id: string }) => s.id === "eurlIS");
+    expect(eurlIS.netAnnuel).toBe(Math.round(attendu.eurlIS.disponible));
+    expect(eurlIS.detail.salaireNet).toBe(48000);
+    expect(ouvrir(r.lienPartage)).toMatchObject({ remunMois: 4000, capital: 5000 });
+  });
+
+  it("choisit la rémunération du gérant quand elle est omise, et le dit", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000 })).json();
+    const eurlIS = r.statuts.find((s: { id: string }) => s.id === "eurlIS");
+    expect(eurlIS.detail.remunerationAutomatique).toBe(true);
+    expect(eurlIS.detail.salaireNet).toBeGreaterThan(0);
+    expect(r.alertes.join(" ")).toContain("choisie automatiquement");
+    expect(ouvrir(r.lienPartage).remunMois).toBeNull();
+    const zero = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, remunerationGerantMensuelle: 0 })).json();
+    expect(zero.alertes.join(" ")).not.toContain("choisie automatiquement");
+    expect(ouvrir(zero.lienPartage).remunMois).toBe(0);
+  });
+
   it("n'y laisse aucune valeur d'exemple du site quand seul le CA est donné", async () => {
     const r = (await appeler("simuler", { chiffreAffairesAnnuel: 50000 })).json();
     expect(ouvrir(r.lienPartage)).toMatchObject({
@@ -93,7 +114,7 @@ describe("serveur MCP", () => {
 
   it("ne calcule la SASU IR à 0 % que sur demande, et la classe alors avec une alerte", async () => {
     const defaut = (await appeler("simuler", { chiffreAffairesAnnuel: 106000 })).json();
-    expect(defaut.statuts.map((s: { id: string }) => s.id)).toEqual(["sasu", "eurl", "micro", "sasuIS"]);
+    expect(defaut.statuts.map((s: { id: string }) => s.id)).toEqual(["sasu", "eurl", "micro", "sasuIS", "eurlIS"]);
     expect(defaut.statuts.some((s: { hypothese: boolean }) => s.hypothese)).toBe(false);
     expect(defaut.statuts.find((s: { id: string }) => s.id === "micro")).toMatchObject({ rang: null, exclu: "plafond" });
 
@@ -131,6 +152,15 @@ describe("serveur MCP", () => {
   it("déduit les parts du foyer", async () => {
     const r = (await appeler("simuler", { chiffreAffairesAnnuel: 60000, situation: "couple", enfants: 2 })).json();
     expect(r.saisieRetenue.parts).toBe(3);
+  });
+
+  it("donne à chaque point balayé la rémunération choisie automatiquement, sauf quand elle est saisie", async () => {
+    const auto = (await appeler("balayer", { parametre: "chiffreAffairesAnnuel", de: 0, a: 100000, points: 3 })).json();
+    expect(auto.points[0]).not.toHaveProperty("remunerationGerantAutomatiqueAnnuelle"); // CA nul : rien à rémunérer
+    const seul = (await appeler("simuler", { chiffreAffairesAnnuel: 100000 })).json();
+    expect(auto.points[2].remunerationGerantAutomatiqueAnnuelle).toBe(seul.statuts.find((s: { id: string }) => s.id === "eurlIS").detail.salaireNet);
+    const saisie = (await appeler("balayer", { chiffreAffairesAnnuel: 100000, parametre: "remunerationGerantMensuelle", de: 0, a: 4000, points: 3 })).json();
+    expect(saisie.points.some((p: object) => "remunerationGerantAutomatiqueAnnuelle" in p)).toBe(false);
   });
 
   it("balaie un paramètre et signale les changements de meilleur statut", async () => {

@@ -55,7 +55,7 @@ export function netCdi(brut: number, { autresRev = 0, foyer, avantages = 0 }: Fo
   return { brut: b, cotisations, netAvantIR, netImposable, revenuFiscal, ir, irFoyer, avantages: plus, net: netAvantIR - ir + plus };
 }
 
-export const REGIMES = ["sasu", "eurl", "micro", "sasuIS"] as const;
+export const REGIMES = ["sasu", "eurl", "micro", "sasuIS", "eurlIS"] as const;
 export type Regime = (typeof REGIMES)[number];
 
 // "ok" : le net visé est atteint ; "plancher" : le CA minimal que la société peut financer rapporte déjà plus ;
@@ -95,7 +95,8 @@ export function netCdiPour(brut: number, saisie: SaisieEquivalent, avantages = 0
 }
 
 function resultat(saisie: SaisieEquivalent, ca: number, key: Regime) {
-  const sim = simuler({ ...saisie, ca });
+  // La recherche de la meilleure rémunération n'est lancée que pour le statut qui s'en sert
+  const sim = simuler({ ...saisie, ca, remunGerant: key === "eurlIS" ? saisie.remunGerant : 0 });
   const r = key === "sasuIS" ? sim.sasuIS_best : sim[key];
   const net = netComparable(key, r.disponible, Math.max(0, saisie.charges || 0));
   const finance = !("tresorerie" in r) || r.tresorerie >= -0.005;

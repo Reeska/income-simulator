@@ -464,6 +464,13 @@ button.lien { background: none; border: 0; padding: 0; font: inherit; font-size:
 .toggle-detail { background: none; border: none; cursor: pointer; color: var(--accent); font: inherit; font-size: 0.88rem; font-weight: 500; padding: 0.5rem 0.6rem; border-radius: 8px; min-height: 40px; }
 .toggle-detail:hover { background: var(--accent-soft); }
 @media (max-width: 640px) { .comp-table th, .comp-table td { padding-left: 0.7rem; padding-right: 0.7rem; } }
+/* Colonne de résultats étroite : tableau resserré pour que les cinq statuts tiennent sans défilement */
+@media (max-width: 1239px) {
+  .comp-table { min-width: 0; font-size: 0.82rem; }
+  .comp-table th, .comp-table td { padding-left: 0.3rem; padding-right: 0.3rem; }
+  .comp-table td:first-child, .comp-table th:first-child { min-width: 6rem; }
+  .comp-table tr.total-row td { font-size: 0.95rem; }
+}
 
 /* Scénarios hors classement */
 .comp-table.excl-0 th:nth-child(2), .comp-table.excl-0 tbody tr:not(.section-row) td:nth-child(2):not(.deficit),
@@ -478,6 +485,7 @@ button.lien { background: none; border: 0; padding: 0; font: inherit; font-size:
 
 /* Infobulles */
 .tip { position: relative; cursor: help; display: inline-block; border-bottom: 1px dotted var(--dash); }
+.tip.discret { border-bottom-color: transparent; }
 .tip-box {
   position: absolute; bottom: calc(100% + 8px); right: -0.5rem; z-index: 200; min-width: 220px; white-space: nowrap;
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px; padding: 0.7rem 0.9rem;
@@ -704,3 +712,9 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 @media (max-width: 959px) {
   .layout, .page-mcp { padding-bottom: 2.5rem; }
 }
+
+/* Montant choisi par le simulateur, à distinguer d'une saisie */
+.note-auto { display: block; font-size: 0.75rem; font-weight: 500; color: var(--accent); }
+.comp-table th .note-auto { display: inline-block; white-space: normal; line-height: 1.2; }
+p.note-auto { margin: -0.4rem 0 0.9rem; font-size: 0.82rem; }
+.lien-auto { background: none; border: none; cursor: pointer; color: var(--accent); font: inherit; font-size: 0.82rem; padding: 0.2rem 0; margin: -0.4rem 0 0.9rem; text-decoration: underline; }

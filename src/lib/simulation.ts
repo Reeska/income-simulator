@@ -1,6 +1,6 @@
 // Assemblage des calculs pour une saisie donnée, et règles de comparaison.
 import {
-  calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme,
+  calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme, calcEurlIS, calcEurlIS_optimal,
   PLAFOND_CESU, TAUX_PS_PATRI, foyerDe,
 } from "./calculs";
 import type { Situation } from "./calculs";
@@ -19,6 +19,8 @@ export interface Saisie {
   alterneSeule?: boolean;  // tous les enfants en résidence alternée (case T réduite, plafond divisé par 2)
   convention?: Convention; // "loyer" par défaut
   frais?: number;          // frais d'occupation remboursés, au mois (convention gratuite)
+  remunGerant?: number | null; // rémunération nette du gérant en EURL à l'IS, à l'année ; absente : choisie automatiquement
+  capital?: number;        // EURL à l'IS : capital, primes d'émission et compte courant d'associé
   // Micro au-delà du plafond une seule année (1re année, année exceptionnelle) : le régime est conservé,
   // la sortie n'intervient qu'après deux années consécutives de dépassement
   depassementPonctuel?: boolean;
@@ -66,6 +68,14 @@ export function simuler(saisie: Saisie) {
   const sasuIS        = marque(calcSasuIS(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts), sansActivite);
   const sasuIS_bareme = marque(calcSasuIS_bareme(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts), sansActivite);
 
+  const capital       = Math.max(0, saisie.capital || 0);
+  const auto          = saisie.remunGerant == null;
+  const remuneration  = Math.max(0, saisie.remunGerant || 0);
+  const eurlISImposee = (bareme: boolean) => calcEurlIS(ca, charges, loyerAnnuel, exonere, remuneration, capital, autresRev, parts, bareme);
+  const eurlISChoix   = () => { const pfu = eurlISImposee(false), bareme = eurlISImposee(true); return bareme.disponible > pfu.disponible ? bareme : pfu; };
+  const eurlIS        = marque(Object.assign(
+    auto ? calcEurlIS_optimal(ca, charges, loyerAnnuel, exonere, capital, autresRev, parts) : eurlISChoix(), { auto }), sansActivite);
+
   // Calculs fixes pour le tableau comparatif
   const sasuPS186 = marque(calcSasu(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts, TAUX_PS_PATRI), sansActivite);
 
@@ -74,7 +84,7 @@ export function simuler(saisie: Saisie) {
   const sasuIS_best = baremeGagne ? sasuIS_bareme : sasuIS;
 
   return { foyer: parts, convention, loyerAnnuel, fraisAnnuel, cesuAnnuel, cesuSaisi, loyerSasu, fraisSasu, depasseCesu,
-           sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS186, baremeGagne, sasuIS_best };
+           sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS186, baremeGagne, sasuIS_best, eurlIS };
 }
 export type Simulation = ReturnType<typeof simuler>;
 

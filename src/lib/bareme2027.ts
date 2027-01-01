@@ -19,6 +19,11 @@ export const TRANCHES: { min: number; max: number; taux: number }[] = [
 // Source : Urssaf, 24,6 % en 2025 → 25,6 % au 1er janvier 2026
 export const COTIS_MICRO = 0.256;
 
+// Cotisations minimales annuelles d'un indépendant (gérant d'EURL), commerçant ou libéral non réglementé en métropole :
+// indemnités journalières 96 € + retraite de base 967 € + invalidité-décès 72 € + formation professionnelle 120 €
+// Source : https://www.urssaf.fr/accueil/outils-documentation/taux-baremes/taux-cotisations-ac-plnr.html (2026)
+export const COTIS_MIN_TNS = 96 + 967 + 72 + 120;
+
 // Plafond de chiffre d'affaires micro BNC : 83 600 € pour 2026-2028 (77 700 € avant)
 // Sources : Urssaf (autoentrepreneur.urssaf.fr), impots.gouv.fr
 export const PLAFOND_MICRO = 83600;
