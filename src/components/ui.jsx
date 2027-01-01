@@ -3,12 +3,14 @@ import { PLAFOND_MICRO } from "../lib/calculs";
 import { fmt } from "../lib/format";
 import { nomColonne, noteRemuneration } from "../lib/colonnes";
 import { motifExclusion } from "../lib/simulation";
+import { infobulle } from "./lignes.js";
 
-export const Tooltip = ({ children, lines }) => {
+// `discret` : pas de soulignement pointillé, pour un montant sans décomposition
+export const Tooltip = ({ children, lines, discret }) => {
   const [show, setShow] = useState(false);
   if (!lines || lines.length === 0) return <>{children}</>;
   return (
-    <span className="tip"
+    <span className={discret ? "tip discret" : "tip"}
       tabIndex={0} role="button" aria-expanded={show}
       onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)}
       onFocus={() => setShow(true)} onBlur={() => setShow(false)}
@@ -93,7 +95,7 @@ export const NoteRemuneration = ({ colonne }) => {
 export const EcartCell = ({ exclu, gagne, diff }) => {
   if (exclu) return <td>hors classement</td>;
   if (gagne) return <td className="zero">✓ meilleur</td>;
-  return <td className="neg">− {fmt(Math.abs(diff))}</td>;
+  return <td className="neg"><Tooltip lines={infobulle({ annuel: diff })} discret>− {fmt(Math.abs(diff))}</Tooltip></td>;
 };
 
 // Infobulle du badge « hypothèse » (colonne SASU IR à 0 % de prélèvements sociaux)
@@ -211,7 +213,7 @@ export const DetailMobile = ({ cols, principal, motifs, lignes }) => {
   const ecart = principal && c !== principal && !motifs[i] ? c.comparable - principal.comparable : null;
   const rendre = l => {
     if (l.section) return <li key={l.section} className="dm-section">{l.section}</li>;
-    const { texte, detail, classe } = l.cellules[i];
+    const { texte, detail, classe, annuel } = l.cellules[i];
     if (texte === null) return null;
     const rang = <><span className="dm-label">{l.label}</span><span className={`dm-val${classe === "red" || classe === "deficit" ? " neg" : ""}${/\d/.test(texte) ? "" : " long"}`}>{texte}</span></>;
     return (
@@ -220,7 +222,7 @@ export const DetailMobile = ({ cols, principal, motifs, lignes }) => {
           <details key={c.key}>
             <summary className="dm-rang">{rang}</summary>
             <div className="dm-detail">
-              {detail.map((d, n) => (
+              {infobulle({ detail, annuel }).map((d, n) => (
                 <span key={n} className={`tip-line${d.sub ? " sub" : ""}${d.bold ? " bold" : ""}`}>
                   <span>{d.label}</span><span className={`v${d.red ? " red" : ""}`}>{d.value}</span>
                 </span>

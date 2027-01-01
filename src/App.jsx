@@ -13,7 +13,7 @@ import { chargerParams, ecrire } from "./lib/storage";
 import {
   Tooltip, Synthese, SyntheseMini, SyntheseCollee, Classement, CardHead, DetailMobile, Field, NumInput, EcartCell, MOTIFS, AlertePlafond, AlerteTresorerie, HYPOTHESE_PS0,
 } from "./components/ui.jsx";
-import { lignesDetail } from "./components/lignes.js";
+import { lignesDetail, infobulle } from "./components/lignes.js";
 import Entete from "./components/Entete.jsx";
 import ChoixFoyer from "./components/ChoixFoyer.jsx";
 import Pied from "./components/Pied.jsx";
@@ -385,8 +385,8 @@ export default function Simulator() {
                         <td>{l.label}</td>
                         {l.cellules.map((cellule, i) => (
                           <td key={cols[i].key} className={cellule.classe}>
-                            {cellule.detail
-                              ? <Tooltip lines={cellule.detail}>{cellule.texte}</Tooltip>
+                            {cellule.detail || cellule.annuel
+                              ? <Tooltip lines={infobulle(cellule)} discret={!cellule.detail}>{cellule.texte}</Tooltip>
                               : cellule.texte ?? "—"}
                           </td>
                         ))}

@@ -24,7 +24,7 @@ vi.mock("../src/lib/bareme2027", async original => ({
 import { fmt, pct, irTranches } from "../src/lib/format";
 import { TRANCHES, TAUX_PS_FONCIER } from "../src/lib/calculs";
 import { construireColonnes, synthetiser, nomColonne, netTousRevenus } from "../src/lib/colonnes";
-import { lignesDetail } from "../src/components/lignes.js";
+import { lignesDetail, infobulle } from "../src/components/lignes.js";
 import { lire, ecrire, chargerParams } from "../src/lib/storage";
 import { simuler, rangDe, netComparable, motifExclusion, classer, meilleur } from "../src/lib/simulation";
 
@@ -838,5 +838,23 @@ describe("rémunération automatique du gérant (EURL à l'IS)", () => {
     expect(chargerParams(store("auto")).remunMois).toBeNull();
     expect(chargerParams(store("0")).remunMois).toBe(0);
     expect(chargerParams(store("2000")).remunMois).toBe(2000);
+  });
+});
+
+describe("montant mensuel au survol du tableau", () => {
+  it("s'ajoute à la décomposition, ou la remplace quand il n'y en a pas", () => {
+    expect(infobulle({ detail: null, annuel: 12000 })).toEqual([{ label: "Soit par mois", value: fmt(1000), bold: false }]);
+    expect(infobulle({ detail: [{ label: "a", value: "1" }], annuel: -12000 })[1]).toEqual({ label: "Soit par mois", value: `− ${fmt(1000)}`, bold: true });
+    expect(infobulle({ detail: null, annuel: null })).toBeNull();
+  });
+  it("garde le signe du montant affiché", () => {
+    // CA trop faible pour les charges : le net d'une société devient négatif
+    const saisie = { ca: 2000, charges: 7200, loyer: 0, cesu: 0, salaireBrut: 0, autresRev: 0, parts: 1, tauxPS: 0.186, capital: 1000 };
+    const sim = simuler(saisie);
+    const cols = construireColonnes(sim, { charges: 7200, salaireBrut: 0, tauxPS: 0.186 });
+    const cellules = lignesDetail(cols, { ...saisie, foyer: sim.foyer, motifs: cols.map(() => null) })
+      .flatMap(l => l.cellules ?? []).filter(c => c.annuel);
+    expect(cellules.some(c => c.texte.startsWith("-"))).toBe(true);
+    for (const c of cellules) expect(infobulle(c).at(-1).value, c.texte).toMatch(/^[-−]/.test(c.texte) ? /^[-−]/ : /^\d/);
   });
 });
