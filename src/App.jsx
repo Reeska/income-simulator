@@ -34,7 +34,7 @@ export default function Simulator() {
   const [loyer, setLoyer]      = useState(init.loyer);
   const [frais, setFrais]      = useState(init.frais);
   const [salaireMois, setSalaireMois] = useState(init.salaireMois);
-  const salaireBrut = salaireMois * 12; // brut annuel, utilisé par les calculs
+  const salaireBrut = salaireMois === null ? null : salaireMois * 12; // brut annuel ; null : automatique en SASU IS
   const [remunMois, setRemunMois] = useState(init.remunMois);
   const remunGerant = remunMois === null ? null : remunMois * 12;
   const [capital, setCapital]  = useState(init.capital);
@@ -78,9 +78,10 @@ export default function Simulator() {
   const [detail, setDetail] = useState(false);       // détail du calcul replié par défaut
   const carte = useRef(null);                        // grande carte « Meilleur choix »
 
-  const cols = useMemo(() => construireColonnes(sim, { charges, salaireBrut, tauxPS }), [sim, charges, salaireBrut, tauxPS]);
+  const cols = useMemo(() => construireColonnes(sim, { charges, tauxPS }), [sim, charges, tauxPS]);
   // Même règle que la colonne : rien si le scénario est hors classement
   const noteEurlIS = noteRemuneration(cols.find(c => c.key === "eurlIS"));
+  const noteSasuIS = noteRemuneration(cols.find(c => c.key === "sasuIS"));
   const pumaComptee = cols.filter(c => c.r.taxePuma > 0 && !motifExclusion(c.r));
   const synthese = useMemo(() => synthetiser(cols), [cols]);
   const principal = synthese.gagnant;       // référence de la ligne « vs meilleur »
@@ -94,7 +95,7 @@ export default function Simulator() {
   const libelleSituation = { seul: "Seul(e)", couple: "En couple", isole: "Parent isolé" }[situation];
   const resumeActivite = tjm > 0 && jours > 0 ? `${fmt(tjm)} × ${jours} j = ${fmt(ca)}` : `CA ${fmt(ca)} / an`;
   const resumeFoyer = `${libelleSituation} · ${enfants} enfant${enfants > 1 ? "s" : ""} · ${fr(parts)} part${parts > 1 ? "s" : ""}`;
-  const resumeSociete = `Charges ${fmt(chargesMois)} · salaire ${fmt(salaireMois)} / mois · gérant ${remunMois === null ? "auto" : `${fmt(remunMois)} / mois`}`;
+  const resumeSociete = `Charges ${fmt(chargesMois)} · salaire ${salaireMois === null ? "auto" : `${fmt(salaireMois)} / mois`} · gérant ${remunMois === null ? "auto" : `${fmt(remunMois)} / mois`}`;
 
   return (
     <>
@@ -196,11 +197,16 @@ export default function Simulator() {
               />
               <Field
                 label="Salaire brut président (SASU uniquement)"
-                hint="Brut mensuel · assimilé salarié · déductible du résultat SASU · sans effet sur EURL · multiplié par 12 automatiquement"
+                hint="Laissez vide : en SASU à l'IS, le simulateur choisit celui qui donne le meilleur net ; en SASU à l'IR, aucun salaire · brut mensuel, déductible en SASU à l'IS · sans effet sur EURL"
                 value={salaireMois}
+                optionnel
+                placeholder="Automatique"
                 suffix="€ / mois"
-                onChange={update(setSalaireMois, "salMois")}
+                onChange={v => { setSalaireMois(v); ecrire("salMois", v ?? "auto"); }}
               />
+              {salaireMois === null
+                ? noteSasuIS && <p className="note-auto">SASU IS · {noteSasuIS}</p>
+                : <button type="button" className="lien-auto" onClick={() => { setSalaireMois(null); ecrire("salMois", "auto"); }}>Revenir au salaire automatique</button>}
 
               <Field
                 label="Rémunération nette du gérant (EURL à l'IS)"
@@ -369,7 +375,7 @@ export default function Simulator() {
                       {cols.map((c, i) => (
                         <th scope="col" key={c.key} className={gagne[i] ? "best-col" : ""}>
                           {c.label}{c.sub && <span className="col-sub">{c.sub}</span>}
-                          {c.remunerationAuto !== undefined && <><br /><span className="note-auto" title={noteRemuneration(c)}>rémunération auto</span></>}
+                          {noteRemuneration(c) && <><br /><span className="note-auto" title={noteRemuneration(c)}>{c.salaireAuto === undefined ? "rémunération auto" : "salaire auto"}</span></>}
                           {c.hypothese && <><br /><span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span></>}
                           {motifs[i] && <><br /><span className="warn-badge">{MOTIFS[motifs[i]]}</span></>}
                           {!motifs[i] && c.r.depassePlafond && <><br /><span className="warn-badge" title="Dépassement déclaré ponctuel : toléré une année">Plafond dépassé (ponctuel)</span></>}

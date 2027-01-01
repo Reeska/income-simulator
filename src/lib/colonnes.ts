@@ -33,10 +33,11 @@ export interface Colonne {
   // versé par la société au dirigeant hors rémunération : loyer, frais d'occupation remboursés, CESU
   recus: Montant;
   remunerationAuto?: number;  // EURL à l'IS : rémunération annuelle choisie par le simulateur
+  salaireAuto?: number;       // SASU à l'IS : salaire brut annuel choisi par le simulateur
   salaireNet: number | null;  // null : régime sans salaire ni rémunération déductible (EURL à l'IR, micro)
 }
 
-interface Contexte { charges: number; salaireBrut: number; tauxPS: number }
+interface Contexte { charges: number; tauxPS: number }
 
 const moins = (n: number) => `− ${fmt(n)}`;
 
@@ -125,8 +126,8 @@ function colonneEurlIS(r: Simulation["eurlIS"], recus: Montant, deductibles: num
 }
 
 export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
-  const { sasu, eurl, eurlIS, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, loyerSasu, fraisAnnuel, fraisSasu, cesuAnnuel } = sim;
-  const { charges, salaireBrut, tauxPS } = ctx;
+  const { sasu, eurl, eurlIS, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, loyerSasu, fraisAnnuel, fraisSasu, cesuAnnuel, salaireAuto } = sim;
+  const { charges, tauxPS } = ctx;
 
   const dividendes = baremeGagne
     ? {
@@ -167,11 +168,12 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
       psBnc: 0, is: null, dividendes: null,
       recus: recusDe(0, 0, 0), salaireNet: null },
     { key: "sasuIS", label: "SASU IS", sub: baremeGagne ? "Barème 2OP" : `PFU ${pctFr(PFU)}`, r: sasuIS_best,
-      chargesDeductibles: charges + loyerAnnuel + fraisAnnuel + cesuAnnuel + salaireBrut + sasuIS_best.cotisPatronales,
+      chargesDeductibles: charges + loyerAnnuel + fraisAnnuel + cesuAnnuel + sasuIS_best.salaireBrut + sasuIS_best.cotisPatronales,
       cotisations: cotisationsSalaire(sasuIS_best), psBnc: 0,
       is: impotSocietes(sasuIS_best),
       dividendes,
-      recus: recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), salaireNet: sasuIS_best.salaireNet },
+      recus: recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), salaireNet: sasuIS_best.salaireNet,
+      ...(salaireAuto && !motifExclusion(sasuIS_best) && { salaireAuto: sasuIS_best.salaireBrut }) },
     colonneEurlIS(eurlIS, recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), charges + loyerAnnuel + fraisAnnuel + cesuAnnuel),
   ];
   return base.map(c => ({ ...c, comparable: netComparable(c.key, c.r.disponible, charges) }));
@@ -194,8 +196,9 @@ export interface Synthese {
 }
 
 // Dit qu'un montant n'a pas été saisi mais choisi par le simulateur
-export const noteRemuneration = (c: Pick<Colonne, "remunerationAuto">): string | null =>
-  c.remunerationAuto === undefined ? null : `Rémunération automatique : ${fmt(c.remunerationAuto / 12)} / mois`;
+export const noteRemuneration = (c: Pick<Colonne, "remunerationAuto" | "salaireAuto">): string | null =>
+  c.salaireAuto !== undefined ? `Salaire automatique : ${fmt(c.salaireAuto / 12)} brut / mois`
+    : c.remunerationAuto === undefined ? null : `Rémunération automatique : ${fmt(c.remunerationAuto / 12)} / mois`;
 
 export const nomColonne = (c: Pick<Colonne, "label" | "sub">): string => (c.sub ? `${c.label} ${c.sub}` : c.label);
 

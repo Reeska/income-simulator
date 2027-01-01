@@ -28,7 +28,7 @@ describe("serveur MCP", () => {
 
   it("renvoie les mêmes nets que la bibliothèque, avec les montants mensuels convertis", async () => {
     const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, chargesMensuelles: 600, loyerMensuel: 700, cesuMensuel: 100, depassementPonctuel: true })).json();
-    const attendu = simuler({ ca: 106000, charges: 7200, loyer: 700, cesu: 100, salaireBrut: 0, autresRev: 0, parts: 1, situation: "seul", tauxPS: 0.186, convention: "loyer" });
+    const attendu = simuler({ ca: 106000, charges: 7200, loyer: 700, cesu: 100, salaireBrut: null, autresRev: 0, parts: 1, situation: "seul", tauxPS: 0.186, convention: "loyer" });
     const net = (id: string) => r.statuts.find((s: { id: string }) => s.id === id).netAnnuel;
     expect(net("sasu")).toBe(Math.round(attendu.sasu.disponible));
     expect(net("eurl")).toBe(Math.round(attendu.eurl.disponible));
@@ -182,7 +182,7 @@ describe("serveur MCP", () => {
 
   it("transmet les saisies de la taxe PUMa, jusqu'au lien, et signale la taxe", async () => {
     const sasuIS = (r: { statuts: { id: string; detail: { taxePuma: number } }[] }) => r.statuts.find(s => s.id === "sasuIS")!.detail.taxePuma;
-    const sans = (await appeler("simuler", { chiffreAffairesAnnuel: 100000 })).json();
+    const sans = (await appeler("simuler", { chiffreAffairesAnnuel: 100000, salaireBrutMensuel: 0 })).json();
     expect(sasuIS(sans)).toBe(3589);
     expect(sans.alertes.filter((x: string) => x.includes("PUMa"))).toHaveLength(2);
     const activite = (await appeler("simuler", { chiffreAffairesAnnuel: 100000, autresRevenusActiviteAnnuels: 12000 })).json();
@@ -198,16 +198,29 @@ describe("serveur MCP", () => {
   });
 
   it("donne dans un balayage la taxe PUMa de chaque point", async () => {
-    const r = (await appeler("balayer", { parametre: "chiffreAffairesAnnuel", de: 20000, a: 100000, points: 2 })).json();
+    const r = (await appeler("balayer", { parametre: "chiffreAffairesAnnuel", salaireBrutMensuel: 0, de: 20000, a: 100000, points: 2 })).json();
     expect(r.points[0]).not.toHaveProperty("taxesPuma");
     expect(r.points[1].taxesPuma).toMatchObject({ sasu: 4938, sasuIS: 3589 });
   });
 
   it("rappelle dans un balayage les valeurs retenues et les alertes", async () => {
     const r = (await appeler("balayer", { chiffreAffairesAnnuel: 106000, parametre: "cesuMensuel", de: 0, a: 1000, points: 3 })).json();
-    expect(r.saisieRetenue).toMatchObject({ parts: 1, conventions: ["aucune"], salaireBrutMensuel: 0 });
+    expect(r.saisieRetenue).toMatchObject({ parts: 1, conventions: ["aucune"] });
+    expect(r.saisieRetenue).not.toHaveProperty("salaireBrutMensuel");
     expect(r.saisieRetenue).not.toHaveProperty("cesuMensuel");
     expect(r.alertes.find((x: { message: string }) => x.message.startsWith("CESU")).valeurs).toEqual([500, 1000]);
+  });
+
+  it("choisit le salaire en SASU IS quand il est omis, le dit, et le lien garde l'automatique", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 100000 })).json();
+    const detail = r.statuts.find((s: { id: string }) => s.id === "sasuIS").detail;
+    expect(detail.salaireAutomatique).toBe(true);
+    expect(detail.salaireBrut).toBeGreaterThan(0);
+    expect(r.alertes.some((x: string) => x.startsWith("SASU IS : le salaire"))).toBe(true);
+    expect(ouvrir(r.lienPartage)).toMatchObject({ salaireMois: null });
+    const zero = (await appeler("simuler", { chiffreAffairesAnnuel: 100000, salaireBrutMensuel: 0 })).json();
+    expect(zero.alertes.some((x: string) => x.startsWith("SASU IS : le salaire"))).toBe(false);
+    expect(ouvrir(zero.lienPartage)).toMatchObject({ salaireMois: 0 });
   });
 
   it("ne donne pas de net pour un scénario exclu", async () => {

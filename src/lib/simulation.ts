@@ -1,6 +1,6 @@
 // Assemblage des calculs pour une saisie donnée, et règles de comparaison.
 import {
-  calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme, calcEurlIS, calcEurlIS_optimal,
+  calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme, calcEurlIS, calcEurlIS_optimal, salaireSasuIS_optimal,
   PLAFOND_CESU, TAUX_PS_PATRI, foyerDe,
 } from "./calculs";
 import type { Situation } from "./calculs";
@@ -13,7 +13,7 @@ export const CONVENTIONS = ["aucune", "gratuite", "loyer"] as const;
 export type Convention = (typeof CONVENTIONS)[number];
 
 export interface Saisie {
-  ca: number; charges: number; loyer: number; cesu: number; salaireBrut: number;
+  ca: number; charges: number; loyer: number; cesu: number; salaireBrut: number | null; // absent : aucun en SASU IR, choisi automatiquement en SASU IS
   autresRev: number; parts: number; situation?: Situation; tauxPS: number;
   revEtrangers?: number;   // revenus étrangers au taux effectif, à l'année
   alterneSeule?: boolean;  // tous les enfants en résidence alternée (case T réduite, plafond divisé par 2)
@@ -45,9 +45,10 @@ export function simuler(saisie: Saisie) {
   // Les montants négatifs n'ont pas de sens : ramenés à 0
   const { tauxPS } = saisie;
   const parts = foyerDe({ parts: saisie.parts, situation: saisie.situation, alterneSeule: saisie.alterneSeule, etranger: saisie.revEtrangers }); // foyer fiscal
-  const [ca, charges, loyer, cesu, salaireBrut, autresRev, frais] = (
+  const [ca, charges, loyer, cesu, salaireSaisi, autresRev, frais] = (
     [saisie.ca, saisie.charges, saisie.loyer, saisie.cesu, saisie.salaireBrut, saisie.autresRev, saisie.frais] as number[]
   ).map(v => Math.max(0, v || 0)) as [number, number, number, number, number, number, number];
+  const salaireBrut = salaireSaisi; // SASU IR : 0 tant que rien n'est saisi
   const convention  = saisie.convention ?? "loyer";
   const loyerAnnuel = convention === "loyer" ? loyer * 12 : 0;
   const fraisAnnuel = convention === "gratuite" ? frais * 12 : 0;
@@ -68,8 +69,10 @@ export function simuler(saisie: Saisie) {
   const eurl          = marque(calcEurl(ca, charges, loyerAnnuel, exonere, autresRev, parts), sansActivite);
   const micro         = Object.assign(marque(calcMicro(ca, autresRev, parts), sansActivite),
                                       { depassementTolere: !!saisie.depassementPonctuel });
-  const sasuIS        = marque(calcSasuIS(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts, puma), sansActivite);
-  const sasuIS_bareme = marque(calcSasuIS_bareme(ca, charges, loyerAnnuel, exonere, salaireBrut, autresRev, parts, puma), sansActivite);
+  const salaireAuto   = saisie.salaireBrut == null;
+  const salaireIS     = salaireAuto ? salaireSasuIS_optimal(ca, charges, loyerAnnuel, exonere, autresRev, parts, puma) : salaireBrut;
+  const sasuIS        = marque(calcSasuIS(ca, charges, loyerAnnuel, exonere, salaireIS, autresRev, parts, puma), sansActivite);
+  const sasuIS_bareme = marque(calcSasuIS_bareme(ca, charges, loyerAnnuel, exonere, salaireIS, autresRev, parts, puma), sansActivite);
 
   const capital       = Math.max(0, saisie.capital || 0);
   const auto          = saisie.remunGerant == null;
@@ -87,7 +90,7 @@ export function simuler(saisie: Saisie) {
   const sasuIS_best = baremeGagne ? sasuIS_bareme : sasuIS;
 
   return { foyer: parts, convention, loyerAnnuel, fraisAnnuel, cesuAnnuel, cesuSaisi, loyerSasu, fraisSasu, depasseCesu,
-           sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS186, baremeGagne, sasuIS_best, eurlIS };
+           sasu, eurl, micro, sasuIS, sasuIS_bareme, sasuPS186, baremeGagne, sasuIS_best, salaireAuto, eurlIS };
 }
 export type Simulation = ReturnType<typeof simuler>;
 

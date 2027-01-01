@@ -66,7 +66,7 @@ export function lienSimulateur(
 ): string {
   const valeurs: ValeursDuLien = {
     tjm, jours, ca: tjm * jours, chargesMois: p.chargesMois, loyer: p.loyer, frais: p.frais, cesu: p.cesu,
-    salMois: p.salaireMois, remunMois: p.remunMois ?? "auto", capital: p.capital, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
+    salMois: p.salaireMois ?? "auto", remunMois: p.remunMois ?? "auto", capital: p.capital, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
     enfants: p.enfants, alternes: p.alternes, parts: p.parts, convention: p.convention, tauxPS: p.tauxPS,
     depassementPonctuel: "non", activite: p.revActivite, exonerePuma: p.exonerePuma ? "oui" : "non",
   };
@@ -124,7 +124,9 @@ export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMP
     loyer:       lire("loyer", defaut.loyer, store),
     frais:       lire("frais", 0, store),
     // Salaire saisi au mois depuis 12/2026 : l'ancienne valeur annuelle (clé "sal") est reprise ÷ 12
-    salaireMois: lire("salMois", Math.round(lire("sal", 0, store) / 12 * 100) / 100, store),
+    // null : pas de montant saisi (ou « auto »), aucun salaire en SASU IR, choisi automatiquement en SASU IS
+    salaireMois: store?.getItem(PREFIX + "salMois") === "auto" ? null : ((v: number) => (v < 0 ? null : v))(
+      lire("salMois", ((ancien: number) => (ancien < 0 ? -1 : Math.round(ancien / 12 * 100) / 100))(lire("sal", -1, store)), store)),
     // EURL à l'IS : rémunération nette du gérant au mois ; capital, primes et compte courant
     // null : pas de montant saisi (ou « auto » dans un lien), le simulateur choisit
     remunMois:   ((v: number) => (v < 0 ? null : v))(lire("remunMois", -1, store)),

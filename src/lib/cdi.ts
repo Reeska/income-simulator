@@ -95,8 +95,8 @@ export function netCdiPour(brut: number, saisie: SaisieEquivalent, avantages = 0
 }
 
 function resultat(saisie: SaisieEquivalent, ca: number, key: Regime) {
-  // La recherche de la meilleure rémunération n'est lancée que pour le statut qui s'en sert
-  const sim = simuler({ ...saisie, ca, remunGerant: key === "eurlIS" ? saisie.remunGerant : 0 });
+  // La recherche du meilleur salaire ou de la meilleure rémunération n'est lancée que pour le statut qui s'en sert
+  const sim = simuler({ ...saisie, ca, remunGerant: key === "eurlIS" ? saisie.remunGerant : 0, salaireBrut: key === "sasuIS" ? saisie.salaireBrut : saisie.salaireBrut ?? 0 });
   const r = key === "sasuIS" ? sim.sasuIS_best : sim[key];
   const net = netComparable(key, r.disponible, Math.max(0, saisie.charges || 0));
   const finance = !("tresorerie" in r) || r.tresorerie >= -0.005;
@@ -140,7 +140,7 @@ export function tjmEquivalents(saisie: SaisieEquivalent, cible: number, { jours,
     const ca = egal === null ? null : egal * majoration;
     // Nom du scénario au CA trouvé (le mode de taxation des dividendes en SASU IS en dépend)
     const { sim, net } = resultat(saisie, ca ?? CA_MAX, key);
-    const colonne = construireColonnes(sim, { charges: saisie.charges, salaireBrut: saisie.salaireBrut, tauxPS: saisie.tauxPS })
+    const colonne = construireColonnes(sim, { charges: saisie.charges, tauxPS: saisie.tauxPS })
       .find(c => c.key === key)!;
     const base = { key, nom: nomColonne(colonne), hypothese: !!colonne.hypothese };
     const statut: StatutTjm = ca === null ? "inatteignable"

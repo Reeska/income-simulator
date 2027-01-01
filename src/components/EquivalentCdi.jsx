@@ -2,8 +2,8 @@
 import { useMemo } from "react";
 import { netCdiPour, tjmEquivalents } from "../lib/cdi";
 import DetailCalcul from "./DetailCalcul.jsx";
-import { PLAFOND_MICRO } from "../lib/calculs";
-import { fmt } from "../lib/format";
+import { PLAFOND_MICRO, TAUX_PS_PATRI } from "../lib/calculs";
+import { fmt, pctFr } from "../lib/format";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "../lib/bareme2027";
 import { HYPOTHESE_PS0, NoteRemuneration } from "./ui.jsx";
 
@@ -16,6 +16,7 @@ export default function EquivalentCdi({ saisie, jours, lien, brut, avantages, ho
     [brut, saisie, cdi, jours, prime],
   );
   const meilleur = equivalent?.meilleur;
+  const pumaSasuIR = equivalent?.lignes.some(l => l.key === "sasu" && l.colonne?.r.taxePuma > 0);
   // Ce qui n'a pas été renseigné tire le TJM vers le bas : on le dit au-dessus du résultat
   const manques = [
     saisie.charges <= 0 && "aucune charge professionnelle (comptable, assurance, matériel)",
@@ -82,6 +83,11 @@ export default function EquivalentCdi({ saisie, jours, lien, brut, avantages, ho
             </table>
           </div>
           <p className="hint">Net / mois : ce que rapporte le TJM de la ligne, après cotisations et impôt, avant votre mutuelle. Cliquez sur un TJM pour le détailler dans le simulateur « Depuis un TJM » (une confirmation est demandée avant d'y remplacer vos saisies).</p>
+          {pumaSasuIR && (
+            <p className="info-note">
+              <strong>Taxe PUMa en SASU IR</strong> : ce TJM la compte, car à {pctFr(TAUX_PS_PATRI)} le bénéfice est traité comme un revenu du patrimoine. Aucune position de l'administration ne le confirme pour la SASU à l'IR : <strong>à faire confirmer</strong> par un expert-comptable.
+            </p>
+          )}
           <DetailCalcul cdi={cdi} equivalent={equivalent} saisie={saisie} />
           <p className="hint">
             À net égal, le salariat garde des avantages que le freelance n'a pas : congés payés, assurance chômage, retraite et prévoyance, sans intercontrats. Voir « Hypothèses et limites ».

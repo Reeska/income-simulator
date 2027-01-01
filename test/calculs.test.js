@@ -585,7 +585,9 @@ describe("persistance (localStorage)", () => {
     expect(chargerParams(faux()).parts).toBe(1);   // seul, sans enfant
     expect(chargerParams(faux()).convention).toBe("loyer");
     expect(chargerParams(faux()).chargesMois).toBe(600);
-    expect(chargerParams(faux()).salaireMois).toBe(0);
+    expect(chargerParams(faux()).salaireMois).toBeNull();   // rien de saisi : automatique
+    expect(chargerParams(faux({ "income-simulator:salMois": "0" })).salaireMois).toBe(0);
+    expect(chargerParams(faux({ "income-simulator:sal": "40000", "income-simulator:salMois": "auto" })).salaireMois).toBeNull();
     expect(chargerParams(faux({ "income-simulator:sal": "40000" })).salaireMois).toBe(3333.33);
     expect(chargerParams(faux({ "income-simulator:sal": "40000", "income-simulator:salMois": "400" })).salaireMois).toBe(400);
     expect(chargerParams(faux()).depassementPonctuel).toBe(false);
@@ -942,5 +944,26 @@ describe("montant mensuel au survol du tableau", () => {
       .flatMap(l => l.cellules ?? []).filter(c => c.annuel);
     expect(cellules.some(c => c.texte.startsWith("-"))).toBe(true);
     for (const c of cellules) expect(infobulle(c).at(-1).value, c.texte).toMatch(/^[-−]/.test(c.texte) ? /^[-−]/ : /^\d/);
+  });
+});
+
+describe("salaire automatique du président de SASU à l'IS", () => {
+  const saisie = { ca: 100000, charges: 0, loyer: 0, cesu: 0, autresRev: 0, parts: 1, situation: "seul", tauxPS: 0.186, convention: "aucune", capital: 1000 };
+  const net = salaireBrut => simuler({ ...saisie, salaireBrut }).sasuIS_best.disponible;
+
+  it("sans salaire saisi, retient le meilleur net ; la SASU IR reste sans salaire", () => {
+    const sim = simuler({ ...saisie, salaireBrut: null });
+    for (let mois = 0; mois <= 6000; mois += 25) expect(sim.sasuIS_best.disponible).toBeGreaterThanOrEqual(net(mois * 12) - 0.01);
+    expect(sim.sasuIS_best.salaireBrut).toBeGreaterThan(0);
+    expect(sim.sasu.salaireNet).toBe(0);
+    const col = construireColonnes(sim, { charges: 0, tauxPS: 0.186 }).find(c => c.key === "sasuIS");
+    expect(col.salaireAuto).toBe(sim.sasuIS_best.salaireBrut);
+    expect(col.comparable).toBeGreaterThan(sim.eurlIS.disponible);
+  });
+
+  it("un montant saisi, 0 compris, est gardé tel quel", () => {
+    const sim = simuler({ ...saisie, salaireBrut: 0 });
+    expect(sim.sasuIS_best.salaireBrut).toBe(0);
+    expect(construireColonnes(sim, { charges: 0, tauxPS: 0.186 }).find(c => c.key === "sasuIS").salaireAuto).toBeUndefined();
   });
 });

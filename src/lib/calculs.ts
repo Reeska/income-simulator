@@ -284,7 +284,7 @@ function resultatSasuIS(ca: number, charges: number, loyer: number, exonere: num
   const tresorerie      = ca - charges - loyer - exonere - salaireBrut - cotisPatronales;
   const resultatFiscal  = Math.max(0, tresorerie);
   const is              = calcIS(resultatFiscal);
-  return { cotisPatronales, cotisSalariales, salaireNet, tresorerie, resultatFiscal, is };
+  return { salaireBrut, cotisPatronales, cotisSalariales, salaireNet, tresorerie, resultatFiscal, is };
 }
 
 // Partie personnelle, SASU et EURL à l'IS : IR sur salaire ou rémunération du gérant (+ dividendes imposables) + loyer + autres revenus
@@ -383,26 +383,19 @@ export function calcEurlIS(ca: number, charges: number, loyer: number, exonere: 
            dividendesSousSeuil, dividendesAuDela, psDividendes, irForfaitaire, dividendesImp, dividendesNets, ...perso };
 }
 
-// Rémunération qui donne le meilleur net, en PFU ou au barème, parmi celles que la société peut financer.
-// Le net n'est pas régulier (tranches, décote, minimum de cotisations) : balayage, puis trois passes plus fines.
-export function calcEurlIS_optimal(ca: number, charges: number, loyer: number, exonere: number, capital: number, autresRev: number, parts: Foyer, puma: SituationPuma = {}) {
-  const calcul = (remuneration: number) => {
-    const pfu    = calcEurlIS(ca, charges, loyer, exonere, remuneration, capital, autresRev, parts, false, puma);
-    const bareme = calcEurlIS(ca, charges, loyer, exonere, remuneration, capital, autresRev, parts, true, puma);
-    return bareme.disponible > pfu.disponible ? bareme : pfu;
-  };
-  const financable = Math.max(0, ca - charges - loyer - exonere);
-  const max = Math.max(0, financable - cotisationsTNS(financable).total);
-  // Le net a plusieurs sommets (seuils d'impôt, de cotisations, de taxe PUMa) : une première passe les repère,
-  // puis on affine autour des deux plus hauts
-  type Calcul = ReturnType<typeof calcul>;
-  const mieux = (r: Calcul, m: Calcul) => r.tresorerie >= -0.005 && (m.tresorerie < -0.005 || r.disponible > m.disponible + 0.005);
-  const essayer = (remuneration: number) => calcul(Math.min(max, Math.max(0, remuneration)));
+// Meilleur net parmi les montants que la société peut financer, de 0 à `max`.
+// Le net n'est pas régulier (tranches, décote, minimum de cotisations, taxe PUMa) : une première passe repère
+// les sommets, puis trois passes plus fines autour des deux plus hauts.
+function chercherMeilleur<C extends { tresorerie: number; disponible: number }>(
+  calcul: (montant: number) => C, montantDe: (r: C) => number, max: number,
+): C {
+  const mieux = (r: C, m: C) => r.tresorerie >= -0.005 && (m.tresorerie < -0.005 || r.disponible > m.disponible + 0.005);
+  const essayer = (montant: number) => calcul(Math.min(max, Math.max(0, montant)));
   let meilleure = calcul(0);
   if (max > 0) {
     const pas0 = max / 40;
     const grille = [meilleure, ...Array.from({ length: 40 }, (_, i) => essayer((i + 1) * pas0))];
-    const valeur = (r: Calcul) => r.tresorerie >= -0.005 ? r.disponible : -Infinity;
+    const valeur = (r: C) => r.tresorerie >= -0.005 ? r.disponible : -Infinity;
     const sommets = grille
       .filter((r, i) => valeur(r) >= valeur(grille[i - 1] ?? r) && valeur(r) >= valeur(grille[i + 1] ?? r))
       .sort((x, y) => valeur(y) - valeur(x))
@@ -410,7 +403,7 @@ export function calcEurlIS_optimal(ca: number, charges: number, loyer: number, e
     for (const sommet of sommets) {
       let local = sommet, pas = pas0;
       for (let passe = 0; passe < 3; passe++) {
-        const centre = local.salaireNet;
+        const centre = montantDe(local);
         pas /= 10;
         for (let i = -10; i <= 10; i++) {
           const r = essayer(centre + i * pas);
@@ -421,6 +414,29 @@ export function calcEurlIS_optimal(ca: number, charges: number, loyer: number, e
     }
   }
   return meilleure;
+}
+
+// Rémunération du gérant qui donne le meilleur net, en PFU ou au barème
+export function calcEurlIS_optimal(ca: number, charges: number, loyer: number, exonere: number, capital: number, autresRev: number, parts: Foyer, puma: SituationPuma = {}) {
+  const calcul = (remuneration: number) => {
+    const pfu    = calcEurlIS(ca, charges, loyer, exonere, remuneration, capital, autresRev, parts, false, puma);
+    const bareme = calcEurlIS(ca, charges, loyer, exonere, remuneration, capital, autresRev, parts, true, puma);
+    return bareme.disponible > pfu.disponible ? bareme : pfu;
+  };
+  const financable = Math.max(0, ca - charges - loyer - exonere);
+  const max = Math.max(0, financable - cotisationsTNS(financable).total);
+  return chercherMeilleur(calcul, r => r.salaireNet, max);
+}
+
+// Salaire brut annuel du président de SASU à l'IS qui donne le meilleur net, en PFU ou au barème
+export function salaireSasuIS_optimal(ca: number, charges: number, loyer: number, exonere: number, autresRev: number, parts: Foyer, puma: SituationPuma = {}): number {
+  const calcul = (salaireBrut: number) => {
+    const pfu    = calcSasuIS(ca, charges, loyer, exonere, salaireBrut, autresRev, parts, puma);
+    const bareme = calcSasuIS_bareme(ca, charges, loyer, exonere, salaireBrut, autresRev, parts, puma);
+    return { salaireBrut, tresorerie: pfu.tresorerie, disponible: Math.max(pfu.disponible, bareme.disponible) };
+  };
+  const max = Math.max(0, ca - charges - loyer - exonere) / (1 + TAUX_PATRONAL);
+  return chercherMeilleur(calcul, r => r.salaireBrut, max).salaireBrut;
 }
 
 // ── CESU préfinancés ──────────────────────────────────────────────────────
