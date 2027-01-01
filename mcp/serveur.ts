@@ -10,7 +10,7 @@ const LECTURE_SEULE = { readOnlyHint: true, openWorldHint: false };
 export function creerServeur(site: string = SITE): McpServer {
   const serveur = new McpServer(
     { name: "tedori", version: "1.0.0" },
-    { instructions: "Simulateur de revenu net d'un freelance en France (SASU IR, EURL IR, micro BNC, SASU IS). Ne calcule rien toi-même : reprends les montants renvoyés, avec leur année de barème, les exclusions, les alertes et les hypothèses contestées." },
+    { instructions: "Simulateur de revenu net d'un freelance en France (SASU IR, EURL IR, micro BNC, SASU IS, EURL IS). Ne calcule rien toi-même : reprends les montants renvoyés, avec leur année de barème, les exclusions, les alertes et les hypothèses contestées." },
   );
 
   serveur.registerTool("simuler", {

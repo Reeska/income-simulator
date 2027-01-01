@@ -14,7 +14,7 @@ type Stockage = Pick<Storage, "getItem" | "setItem"> | null;
 
 // [min, max] pour les nombres ; liste pour les valeurs énumérées
 const REGLES: Record<string, readonly [number, number] | readonly string[]> = {
-  tjm: [0, 100000], jours: [0, 366], ca: [0, 1e8], charges: [0, 1e8], chargesMois: [0, 1e7], salMois: [0, 1e7], loyer: [0, 1e6],
+  tjm: [0, 100000], jours: [0, 366], ca: [0, 1e8], charges: [0, 1e8], chargesMois: [0, 1e7], salMois: [0, 1e7], remunMois: [0, 1e7], capital: [0, 1e8], loyer: [0, 1e6],
   sal: [0, 1e8], autres: [0, 1e8], etrangers: [0, 1e8], cesu: [0, 1e6], frais: [0, 1e6], parts: [1, 10], enfants: [0, 10], alternes: [0, 10], tauxPS: [0, 0.3],
   cdiRtt: [0, 100], cdiConges: [0, 100], cdiJours: [0, 366], cdiBrut: [0, 1e6], cdiAutresAvantages: [0, 1e5], cdiPrime: [0, 100], cdiTitreValeur: [0, 50], cdiTitrePart: [0.5, 0.6], cdiMutuelle: [0, 2000], cdiInteressement: [0, 1e5],
   situation: SITUATIONS, convention: CONVENTIONS, depassementPonctuel: ["oui", "non"],
@@ -54,19 +54,19 @@ export function stockageSalaire(base: Stockage = stockage()): Stockage {
 // Lien qui ouvre une ligne du tableau dans le simulateur. La saisie voyage dans le fragment (jamais envoyé
 // au serveur), zéros compris, pour qu'aucune valeur d'exemple ou ancienne saisie ne fausse la comparaison
 const CLES_DU_LIEN = [
-  "tjm", "jours", "ca", "chargesMois", "loyer", "frais", "cesu", "salMois", "autres", "etrangers",
+  "tjm", "jours", "ca", "chargesMois", "loyer", "frais", "cesu", "salMois", "remunMois", "capital", "autres", "etrangers",
   "situation", "enfants", "alternes", "parts", "convention", "tauxPS", "depassementPonctuel",
 ] as const;
 type ValeursDuLien = Record<(typeof CLES_DU_LIEN)[number], number | string>;
 const ORIGINE = "salaire";
 
 export function lienSimulateur(
-  p: Pick<ReturnType<typeof chargerParams>, "chargesMois" | "loyer" | "frais" | "cesu" | "salaireMois" | "autresRev" | "revEtrangers" | "situation" | "enfants" | "alternes" | "parts" | "convention" | "tauxPS">,
+  p: Pick<ReturnType<typeof chargerParams>, "chargesMois" | "loyer" | "frais" | "cesu" | "salaireMois" | "remunMois" | "capital" | "autresRev" | "revEtrangers" | "situation" | "enfants" | "alternes" | "parts" | "convention" | "tauxPS">,
   tjm: number, jours: number,
 ): string {
   const valeurs: ValeursDuLien = {
     tjm, jours, ca: tjm * jours, chargesMois: p.chargesMois, loyer: p.loyer, frais: p.frais, cesu: p.cesu,
-    salMois: p.salaireMois, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
+    salMois: p.salaireMois, remunMois: p.remunMois, capital: p.capital, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
     enfants: p.enfants, alternes: p.alternes, parts: p.parts, convention: p.convention, tauxPS: p.tauxPS,
     depassementPonctuel: "non",
   };
@@ -97,6 +97,12 @@ export function reprendreDuLien(fragment: string, confirmer: () => boolean, stor
   return true;
 }
 
+// Vrai si la saisie a été enregistrée (et ne vient pas d'une valeur par défaut)
+export const estSaisi = (cle: string, store: Stockage = stockage()): boolean => store?.getItem(PREFIX + cle) != null;
+
+// Capital, primes et compte courant d'une EURL tant que rien n'est saisi
+export const CAPITAL_PAR_DEFAUT = 1000;
+
 // Valeurs d'exemple du simulateur tant que rien n'est saisi
 const EXEMPLE = { tjm: 530, jours: 200, ca: 95400, charges: 7200, loyer: 700, cesu: 100 };
 // La page « Équivalent CDI » ne préremplit aucun montant ; seuls les jours partent d'une valeur usuelle en freelance
@@ -119,6 +125,9 @@ export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMP
     frais:       lire("frais", 0, store),
     // Salaire saisi au mois depuis 12/2026 : l'ancienne valeur annuelle (clé "sal") est reprise ÷ 12
     salaireMois: lire("salMois", Math.round(lire("sal", 0, store) / 12 * 100) / 100, store),
+    // EURL à l'IS : rémunération nette du gérant au mois ; capital, primes et compte courant
+    remunMois:   lire("remunMois", 0, store),
+    capital:     lire("capital", CAPITAL_PAR_DEFAUT, store),
     // Équivalent CDI : brut et avantages à l'année, prime de risque en %
     cdiBrut:       lire("cdiBrut", 0, store),
     // Nouvelle clé : l'ancienne (« cdiAvantages ») pouvait contenir la mutuelle et les titres, désormais comptés à part

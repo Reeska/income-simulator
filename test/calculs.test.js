@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   calcIR, calcIRDetail, getTMI, calcIS, abattementFrais, partsFoyer, loyerImposable,
-  calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme,
+  calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme, calcEurlIS,
 } from "../src/lib/calculs";
 
 vi.mock("../src/lib/bareme2027", async original => ({
@@ -202,7 +202,7 @@ describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => 
       return lignesDetail(cols, { ...BASE, autresRev, foyer: sim.foyer, motifs: cols.map(() => null) }).find(l => l.key === "irAutres");
     };
     // Le même montant dans toutes les colonnes : il ne dépend pas du statut
-    expect(ligne(avec, 60000).cellules.map(c => c.texte)).toEqual(Array(4).fill(`− ${fmt(calcIR(60000, 1.5))}`));
+    expect(ligne(avec, 60000).cellules.map(c => c.texte)).toEqual(Array(5).fill(`− ${fmt(calcIR(60000, 1.5))}`));
     expect(ligne(sans, 0)).toBeUndefined();
   });
 
@@ -219,10 +219,10 @@ describe("C1 — seul l'impôt différentiel est imputé à l'activité", () => 
       }
     }
     const nets = (saisie, situation) => calcule(saisie, situation).map(([, n]) => n);
-    expect(nets({ autresRev: 60000 }, "couple")).toEqual(Array(4).fill(null));
-    expect(nets({ autresRev: 0 }, "seul")).toEqual(Array(4).fill(null));
+    expect(nets({ autresRev: 60000 }, "couple")).toEqual(Array(5).fill(null));
+    expect(nets({ autresRev: 0 }, "seul")).toEqual(Array(5).fill(null));
     // Sans activité, aucun scénario n'est réalisable
-    expect(nets({ autresRev: 60000, ca: 0 }, "seul")).toEqual(Array(4).fill(null));
+    expect(nets({ autresRev: 60000, ca: 0 }, "seul")).toEqual(Array(5).fill(null));
   });
 
   it("le détail des tranches aboutit à l'IR imputé", () => {
@@ -616,16 +616,16 @@ describe("colonnes du tableau (structure unique)", () => {
   const cols = construireColonnes(sim, { charges: 7000, salaireBrut: 40000, tauxPS: 0.186 });
   const col = key => cols.find(c => c.key === key);
 
-  it("quatre régimes, dans l'ordre du tableau, quel que soit le taux de PS", () => {
-    expect(cols.map(c => c.key)).toEqual(["sasu", "eurl", "micro", "sasuIS"]);
+  it("cinq régimes, dans l'ordre du tableau, quel que soit le taux de PS", () => {
+    expect(cols.map(c => c.key)).toEqual(["sasu", "eurl", "micro", "sasuIS", "eurlIS"]);
   });
   it("charges déductibles : aucune en micro, salaire + cotisations en SASU IS", () => {
     expect(col("sasu").chargesDeductibles).toBe(7000 + 8400 + 1200);
     expect(col("micro").chargesDeductibles).toBeNull();
     expect(col("sasuIS").chargesDeductibles).toBeCloseTo(7000 + 8400 + 1200 + 40000 + 40000 * 0.45, 6);
   });
-  it("IS et dividendes seulement en SASU IS, libellé selon le mode retenu", () => {
-    for (const c of cols.filter(c => c.key !== "sasuIS")) { expect(c.is).toBeNull(); expect(c.dividendes).toBeNull(); }
+  it("IS et dividendes seulement dans les statuts à l'IS, libellé selon le mode retenu", () => {
+    for (const c of cols.filter(c => !["sasuIS", "eurlIS"].includes(c.key))) { expect(c.is).toBeNull(); expect(c.dividendes).toBeNull(); }
     const d = col("sasuIS").dividendes;
     expect(d.libelle).toBe(sim.baremeGagne ? "PS dividendes (18,6 %)" : "Flat tax (PFU 31,4 %)");
     expect(d.total).toBeCloseTo(sim.baremeGagne ? sim.sasuIS_bareme.psDividendes : sim.sasuIS.pfuDividendes, 6);
@@ -685,7 +685,7 @@ describe("synthèse du meilleur choix", () => {
     const sy = synthetiser(colonnes({ ca: 0 }));
     expect(sy.gagnant).toBeNull();
     expect(sy.ecart).toBeNull();
-    expect(sy.exclus.length).toBe(4);
+    expect(sy.exclus.length).toBe(5);
   });
   it("nomColonne assemble libellé et sous-titre", () => {
     expect(nomColonne({ label: "SASU IR", sub: "PS 0%" })).toBe("SASU IR PS 0%");
@@ -717,5 +717,55 @@ describe("classement sur le net comparable (charges d'exploitation de la micro i
   it("sans charges d'exploitation, le net comparable égale le net disponible", () => {
     const cols = construireColonnes(simuler({ ...saisie, charges: 0 }), { ...ctx, charges: 0 });
     for (const c of cols) expect(c.comparable).toBe(c.r.disponible);
+  });
+});
+
+describe("EURL à l'IS", () => {
+  // CA 100 000, charges 10 000, rémunération nette 24 000 (cotisations 10 800), capital 10 000
+  const eurlIS = (capital, bareme = false, remun = 24000) => calcEurlIS(100000, 10000, 0, 0, remun, capital, 0, 1, bareme);
+  const resultat = 100000 - 10000 - 24000 - 10800;
+  const dividendes = resultat - calcIS(resultat);
+
+  it("la rémunération et ses cotisations sont déductibles, l'IS porte sur le reste", () => {
+    const r = eurlIS(10000);
+    expect(r.cotisRemuneration).toBeCloseTo(10800, 6);
+    expect(r.resultatFiscal).toBeCloseTo(resultat, 6);
+    expect(r.is).toBeCloseTo(calcIS(resultat), 6);
+    expect(r.salaireImp).toBeCloseTo(24000 * 0.9, 6);
+  });
+  it("au-delà de 10 % du capital, les cotisations remplacent les prélèvements sociaux", () => {
+    const r = eurlIS(10000);
+    expect(r.dividendesSousSeuil).toBeCloseTo(1000, 6);
+    expect(r.dividendesAuDela).toBeCloseTo(dividendes - 1000, 6);
+    expect(r.psDividendes).toBeCloseTo(1000 * 0.186, 6);
+    expect(r.cotisDividendes).toBeCloseTo((dividendes - 1000) * 0.45 / 1.45, 6);
+    expect(r.irForfaitaire).toBeCloseTo(dividendes * 0.128, 6);
+    expect(r.disponible).toBeCloseTo(24000 + dividendes - r.cotisDividendes - r.psDividendes - r.irForfaitaire - r.ir, 6);
+  });
+  it("un capital suffisant ne laisse que des prélèvements sociaux", () => {
+    const r = eurlIS(1e7);
+    expect(r.cotisDividendes).toBe(0);
+    expect(r.psDividendes).toBeCloseTo(dividendes * 0.186, 6);
+  });
+  it("sans capital, tous les dividendes supportent les cotisations", () => {
+    expect(eurlIS(0).psDividendes).toBe(0);
+    expect(eurlIS(0).disponible).toBeLessThan(eurlIS(1e7).disponible);
+  });
+  it("barème : abattement de 40 %, CSG déductible sur la seule part sous le seuil, pas d'impôt forfaitaire", () => {
+    const r = eurlIS(10000, true);
+    expect(r.irForfaitaire).toBe(0);
+    expect(r.dividendesImp).toBeCloseTo(dividendes * 0.6 - 1000 * 0.068, 6);
+  });
+  it("simuler retient le mode le plus favorable, et exclut une rémunération non finançable", () => {
+    const base = { ca: 100000, charges: 10000, loyer: 0, cesu: 0, salaireBrut: 0, autresRev: 0, parts: 1, tauxPS: 0.186, capital: 10000 };
+    const s = simuler({ ...base, remunGerant: 24000 });
+    expect(s.eurlIS.disponible).toBeCloseTo(Math.max(eurlIS(10000).disponible, eurlIS(10000, true).disponible), 6);
+    expect(motifExclusion(simuler({ ...base, remunGerant: 70000 }).eurlIS)).toBe("tresorerie");
+  });
+  it("le détail de la colonne redonne le net", () => {
+    const s = simuler({ ca: 100000, charges: 10000, loyer: 500, cesu: 0, salaireBrut: 0, autresRev: 0, parts: 1, tauxPS: 0.186, capital: 10000, remunGerant: 24000 });
+    const c = construireColonnes(s, { charges: 10000, salaireBrut: 0, tauxPS: 0.186 }).find(c => c.key === "eurlIS");
+    const retraits = 10000 + c.cotisations.total + c.is.total + c.dividendes.total + c.r.ir + c.r.psFoncier;
+    expect(100000 - retraits).toBeCloseTo(c.comparable, 6);
   });
 });

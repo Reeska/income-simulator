@@ -2,7 +2,7 @@
 
 [tedori.reeska.dev](https://tedori.reeska.dev/) · *手取り, « ce qui reste en main » en japonais.*
 
-Simulateur de revenu net pour freelance : compare **SASU à l'IR**, **EURL à l'IR**, **micro-entreprise BNC** et **SASU à l'IS** (PFU ou barème progressif, le plus avantageux est choisi automatiquement).
+Simulateur de revenu net pour freelance : compare **SASU à l'IR**, **EURL à l'IR**, **micro-entreprise BNC**, **SASU à l'IS** et **EURL à l'IS** (PFU ou barème progressif, le plus avantageux est choisi automatiquement).
 
 Simulation indicative (barème IR 2027 sur revenus 2026, loi de finances n° 2026-1330 du 30 décembre 2026, prélèvements sociaux LFSS 2026). Consulte un expert-comptable pour ta situation réelle.
 
@@ -10,7 +10,7 @@ Simulation indicative (barème IR 2027 sur revenus 2026, loi de finances n° 202
 
 - **Activité** : TJM × jours ou CA annuel ; pour la micro au-delà du plafond, une case « dépassement ponctuel » la garde au classement (le régime n'est perdu qu'après deux années consécutives au-dessus).
 - **Foyer** : seul, en couple ou parent isolé, enfants en résidence exclusive ou alternée (parts, case T et plafonnement du quotient familial ajustés), parts modifiables à la main, autres revenus imposables, et en cas particulier des revenus étrangers comptés au taux effectif.
-- **Société** (saisies au mois) : charges d'exploitation récurrentes, salaire brut du président, convention de mise à disposition du bureau à domicile (aucune, gratuite avec frais réels remboursés, ou avec loyer), CESU préfinancés.
+- **Société** (saisies au mois) : charges d'exploitation récurrentes, salaire brut du président, rémunération et capital du gérant d'EURL à l'IS, convention de mise à disposition du bureau à domicile (aucune, gratuite avec frais réels remboursés, ou avec loyer), CESU préfinancés.
 - **Accueil** (`index.html`) : les trois façons de commencer, avec des exemples calculés au barème en vigueur. Le simulateur est sur `depuis-tjm.html` ; un ancien lien arrivé à la racine y est redirigé.
 - **Thème clair ou sombre** : celui du système par défaut, puis le choix fait dans l'en-tête, mémorisé dans le navigateur.
 - **Équivalent salaire** (page `depuis-salaire.html`) : à partir d'un salaire brut annuel (et, facultatifs : RTT, congés en plus, titres-restaurant, intéressement, autres avantages, mutuelle payée en freelance), le TJM qui donne le même net dans chaque statut, pour un nombre de jours facturés et avec une prime de risque facultative.

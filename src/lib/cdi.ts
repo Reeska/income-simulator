@@ -55,7 +55,7 @@ export function netCdi(brut: number, { autresRev = 0, foyer, avantages = 0 }: Fo
   return { brut: b, cotisations, netAvantIR, netImposable, revenuFiscal, ir, irFoyer, avantages: plus, net: netAvantIR - ir + plus };
 }
 
-export const REGIMES = ["sasu", "eurl", "micro", "sasuIS"] as const;
+export const REGIMES = ["sasu", "eurl", "micro", "sasuIS", "eurlIS"] as const;
 export type Regime = (typeof REGIMES)[number];
 
 // "ok" : le net visé est atteint ; "plancher" : le CA minimal que la société peut financer rapporte déjà plus ;

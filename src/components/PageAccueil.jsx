@@ -55,6 +55,7 @@ const STATUTS = [
   ["SASU à l'IR", "Bénéfice imposé chez vous, deux taux de prélèvements comparés"],
   ["SASU à l'IS", "Impôt sur les sociétés puis dividendes"],
   ["EURL à l'IR", "Cotisations de travailleur non salarié"],
+  ["EURL à l'IS", "Rémunération du gérant et dividendes"],
   ["Micro BNC", `Abattement forfaitaire, plafond de ${fmt(PLAFOND_MICRO)} surveillé`],
 ];
 
@@ -89,7 +90,7 @@ export default function PageAccueil() {
             <p className="accueil-section-intro">Le même moteur de calcul, selon ce que vous connaissez déjà.</p>
             <div className="mode-cartes">
               <CarteMode id="simulateur" href="depuis-tjm.html" titre="Depuis un TJM" action="Ouvrir le simulateur"
-                texte="Vous facturez déjà, ou une mission se profile : comparez SASU IR, EURL IR, micro BNC et SASU IS."
+                texte="Vous facturez déjà, ou une mission se profile : comparez SASU IR, EURL IR ou IS, micro BNC et SASU IS."
                 exemple={tjm.meilleur && <><small>{fmt(tjm.tjm)} × {tjm.jours} jours</small>{fmt(tjm.meilleur.netMensuel)} net / mois en {tjm.meilleur.nom}</>} />
               <CarteMode id="cdi" href="depuis-salaire.html" titre="Depuis un salaire" action="Calculer mon TJM"
                 texte="Vous êtes salarié et pensez à vous mettre à votre compte : trouvez le TJM qui vous laisse autant, avantages compris."

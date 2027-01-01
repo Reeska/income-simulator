@@ -208,8 +208,8 @@ function resultatSasuIS(ca: number, charges: number, loyer: number, exonere: num
   return { cotisPatronales, cotisSalariales, salaireNet, tresorerie, resultatFiscal, is };
 }
 
-// Partie personnelle : IR sur salaire (+ dividendes imposables) + loyer + autres revenus
-function netPersonnelSasuIS(soc: ReturnType<typeof resultatSasuIS>, dividendesImp: number, dividendesNets: number, loyer: number, exonere: number, autresRev: number, parts: Foyer) {
+// Partie personnelle, SASU et EURL à l'IS : IR sur salaire ou rémunération du gérant (+ dividendes imposables) + loyer + autres revenus
+function netPersonnelIS(soc: { salaireNet: number }, dividendesImp: number, dividendesNets: number, loyer: number, exonere: number, autresRev: number, parts: Foyer) {
   const salaireImp   = soc.salaireNet - abattementFrais(soc.salaireNet);
   const loyerImp     = loyerImposable(loyer);
   const revenuFiscal = Math.max(0, salaireImp + dividendesImp + loyerImp + autresRev);
@@ -228,7 +228,7 @@ export function calcSasuIS(ca: number, charges: number, loyer: number, exonere: 
   const pfuDividendes   = dividendesBruts * PFU;
   const dividendesNets  = dividendesBruts - pfuDividendes;
   // Le PFU est libératoire : les dividendes n'entrent pas dans le revenu fiscal
-  const perso = netPersonnelSasuIS(soc, 0, dividendesNets, loyer, exonere, autresRev, parts);
+  const perso = netPersonnelIS(soc, 0, dividendesNets, loyer, exonere, autresRev, parts);
   return { ...soc, ...perso, resultatApresIS, dividendesBruts, dividendesNets, pfuDividendes };
 }
 
@@ -248,8 +248,39 @@ export function calcSasuIS_bareme(ca: number, charges: number, loyer: number, ex
   // Base IR dividendes : abattement 40% + CSG déductible 6,8%
   const dividendesImp   = dividendesBruts * (1 - ABATT_DIV) - dividendesBruts * CSG_DEDUCT;
   const dividendesNets  = dividendesBruts - psDividendes;
-  const perso = netPersonnelSasuIS(soc, dividendesImp, dividendesNets, loyer, exonere, autresRev, parts);
+  const perso = netPersonnelIS(soc, dividendesImp, dividendesNets, loyer, exonere, autresRev, parts);
   return { ...soc, ...perso, dividendesBruts, psDividendes, dividendesNets, dividendesImp };
+}
+
+// ── EURL à l'IS — gérant TNS ──────────────────────────────────────────────
+// La rémunération nette du gérant et ses cotisations TNS sont déductibles du résultat ; elle est imposée
+// comme un salaire, avec la déduction de 10 % (CGI art. 62).
+// Dividendes du gérant : la part au-delà de 10 % du capital, des primes d'émission et des sommes en compte
+// courant supporte les cotisations TNS (CSS art. L131-6) à la place des prélèvements sociaux.
+// L'impôt (PFU ou barème avec abattement de 40 %) porte sur la totalité des dividendes.
+export const SEUIL_DIVIDENDES_TNS = 0.10;
+
+// `capital` : capital social + primes d'émission + solde moyen annuel du compte courant d'associé
+export function calcEurlIS(ca: number, charges: number, loyer: number, exonere: number, remuneration: number, capital: number, autresRev: number, parts: Foyer, bareme = false) {
+  const cotisRemuneration = remuneration * TNS_SUR_NET;
+  const tresorerie        = ca - charges - loyer - exonere - remuneration - cotisRemuneration;
+  const resultatFiscal    = Math.max(0, tresorerie);
+  const is                = calcIS(resultatFiscal);
+  const dividendesBruts   = resultatFiscal - is;
+  const dividendesSousSeuil = Math.min(dividendesBruts, Math.max(0, capital) * SEUIL_DIVIDENDES_TNS);
+  const dividendesAuDela  = dividendesBruts - dividendesSousSeuil;
+  // Même convention que l'EURL à l'IR : cotisations = 45 % de ce qui reste après elles
+  const cotisDividendes   = dividendesAuDela * TNS_SUR_NET / (1 + TNS_SUR_NET);
+  const psDividendes      = dividendesSousSeuil * PS_DIV;
+  const irForfaitaire     = bareme ? 0 : dividendesBruts * PFU_IR;
+  // Barème : abattement 40 %, et CSG déductible sur la seule part soumise aux prélèvements sociaux.
+  // Les cotisations sur dividendes ne sont pas déduites (hypothèse prudente).
+  const dividendesImp     = bareme ? dividendesBruts * (1 - ABATT_DIV) - dividendesSousSeuil * CSG_DEDUCT : 0;
+  const dividendesNets    = dividendesBruts - cotisDividendes - psDividendes - irForfaitaire;
+  const salaireNet        = remuneration;
+  const perso = netPersonnelIS({ salaireNet }, dividendesImp, dividendesNets, loyer, exonere, autresRev, parts);
+  return { bareme, tresorerie, resultatFiscal, is, salaireNet, cotisRemuneration, cotisDividendes, dividendesBruts,
+           dividendesSousSeuil, dividendesAuDela, psDividendes, irForfaitaire, dividendesImp, dividendesNets, ...perso };
 }
 
 // ── CESU préfinancés ──────────────────────────────────────────────────────

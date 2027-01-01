@@ -6,7 +6,7 @@ import { JOURS_OUVRES, JOURS_CONGES, TITRES_PAR_AN, MUTUELLE_FREELANCE } from ".
 import { partsFoyer, PLAFOND_CESU, TAUX_PS_PATRI, TAUX_PS_PRO } from "../lib/calculs";
 import { fmt, pctFr } from "../lib/format";
 import { HYPOTHESES } from "../lib/hypotheses";
-import { chargerParams, ecrire, lienSimulateur, stockageSalaire, SANS_EXEMPLE } from "../lib/storage";
+import { chargerParams, ecrire, estSaisi, lienSimulateur, stockageSalaire, CAPITAL_PAR_DEFAUT, SANS_EXEMPLE } from "../lib/storage";
 import { CardHead, Field } from "./ui.jsx";
 import Entete from "./Entete.jsx";
 import ChoixFoyer from "./ChoixFoyer.jsx";
@@ -19,6 +19,8 @@ const STORE = stockageSalaire();
 
 export default function PageCdi() {
   const [p, setP] = useState(() => chargerParams(STORE, SANS_EXEMPLE));
+  // Le capital par défaut sert au calcul sans préremplir le champ
+  const [capitalSaisi, setCapitalSaisi] = useState(() => estSaisi("capital", STORE));
   // champ de la saisie et clé de stockage
   const maj = (champ, cle = champ) => v => { setP(x => ({ ...x, [champ]: v })); ecrire(cle, v, STORE); };
   const majFoyer = (situation, enfants, demandes) => {
@@ -34,13 +36,14 @@ export default function PageCdi() {
 
   const saisie = useMemo(() => ({
     charges: p.chargesMois * 12, loyer: p.loyer, frais: p.frais, cesu: p.cesu, salaireBrut: p.salaireMois * 12,
+    remunGerant: p.remunMois * 12, capital: p.capital,
     autresRev: p.autresRev, revEtrangers: p.revEtrangers, parts: p.parts, situation: p.situation,
     alterneSeule: p.enfants > 0 && p.alternes === p.enfants, tauxPS: p.tauxPS, convention: p.convention,
   }), [p]);
 
   // Ouverte d'emblée si une option pèse déjà sur le résultat (saisie dans le simulateur) : rien n'est compté à l'insu du visiteur
   const [avanceOuvert] = useState(() => (p.convention === "loyer" && p.loyer > 0) || (p.convention === "gratuite" && p.frais > 0)
-    || p.cesu > 0 || p.salaireMois > 0 || p.revEtrangers > 0);
+    || p.cesu > 0 || p.salaireMois > 0 || p.remunMois > 0 || p.capital !== CAPITAL_PAR_DEFAUT || p.revEtrangers > 0);
 
   return (
     <div className="app">
@@ -117,6 +120,8 @@ export default function PageCdi() {
                   </p>
                 )}
                 <Field label="Salaire brut du président" hint="SASU uniquement" value={p.salaireMois} suffix="€ / mois" placeholder="ex. 2000" onChange={maj("salaireMois", "salMois")} />
+                <Field label="Rémunération nette du gérant" hint="EURL à l'IS uniquement" value={p.remunMois} suffix="€ / mois" placeholder="ex. 2000" onChange={maj("remunMois")} />
+                <Field label="Capital et compte courant" hint="EURL à l'IS : capital social, primes d'émission et compte courant d'associé" value={capitalSaisi ? p.capital : 0} placeholder={capitalSaisi ? "0" : `${CAPITAL_PAR_DEFAUT} par défaut`} onChange={v => { setCapitalSaisi(true); maj("capital")(v); }} />
                 <Field label="Revenus étrangers au taux effectif" hint="Cas particulier : revenus ouvrant droit à un crédit d'impôt égal à l'impôt français" value={p.revEtrangers} suffix="€ / an" onChange={maj("revEtrangers", "etrangers")} />
                 <div className="parts-field">
                   <span className="field-label" id="lbl-ps">Prélèvements sociaux en SASU IR</span>

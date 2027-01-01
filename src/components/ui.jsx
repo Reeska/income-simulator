@@ -104,7 +104,7 @@ export const AlertePlafond = ({ tolere }) => (
 // Scénarios que la société ne peut pas financer : le net affiché n'est pas réalisable
 export const AlerteTresorerie = ({ colonnes }) => (
   <div className="warn-block">
-    <strong>Trésorerie insuffisante.</strong> La société ne peut pas financer {colonnes.map(c => `${nomColonne(c)} (il manque ${fmt(-c.r.tresorerie)})`).join(", ")} : CA − charges − loyer − frais − CESU − salaire − cotisations est négatif. Ce net n'est pas réalisable, le scénario est exclu du classement.
+    <strong>Trésorerie insuffisante.</strong> La société ne peut pas financer {colonnes.map(c => `${nomColonne(c)} (il manque ${fmt(-c.r.tresorerie)})`).join(", ")} : CA − charges − loyer − frais − CESU − salaire ou rémunération − cotisations est négatif. Ce net n'est pas réalisable, le scénario est exclu du classement.
   </div>
 );
 

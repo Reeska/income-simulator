@@ -7,7 +7,7 @@ import { construireColonnes, synthetiser, nomColonne, netTousRevenus } from "../
 import type { Colonne } from "../src/lib/colonnes";
 import { simuler, motifExclusion, CONVENTIONS } from "../src/lib/simulation";
 import type { Convention } from "../src/lib/simulation";
-import { SITUATIONS, lienPartageSimulateur } from "../src/lib/storage";
+import { SITUATIONS, CAPITAL_PAR_DEFAUT, lienPartageSimulateur } from "../src/lib/storage";
 import { HYPOTHESES } from "../src/lib/hypotheses";
 import { netCdiPour, tjmEquivalents, avantagesAnnuels, joursTravailles } from "../src/lib/cdi";
 import { MUTUELLE_FREELANCE, TITRES_PAR_AN } from "../src/lib/bareme2027";
@@ -19,6 +19,8 @@ const champs = {
   chiffreAffairesAnnuel: z.number().min(0).max(1e8).describe("CA hors taxes en euros PAR AN (TJM × jours facturés)"),
   chargesMensuelles: montant(1e7, "Charges d'exploitation en euros PAR MOIS, hors rémunération, CESU et bureau à domicile"),
   salaireBrutMensuel: montant(1e7, "Salaire brut du président en euros PAR MOIS (SASU uniquement)"),
+  remunerationGerantMensuelle: montant(1e7, "Rémunération NETTE du gérant en euros PAR MOIS (EURL à l'IS uniquement) ; les cotisations TNS s'ajoutent"),
+  capitalEtCompteCourant: z.number().min(0).max(1e8).default(CAPITAL_PAR_DEFAUT).describe(`EURL à l'IS : capital social, primes d'émission et solde moyen du compte courant d'associé, en euros. Les dividendes au-delà de 10 % de ce total supportent les cotisations TNS (${CAPITAL_PAR_DEFAUT} si omis)`),
   loyerMensuel: montant(1e6, "Loyer du bureau à domicile versé par la société, en euros PAR MOIS. Incompatible avec fraisOccupationMensuels"),
   fraisOccupationMensuels: montant(1e6, "Frais réels d'occupation remboursés par la société (mise à disposition gratuite), en euros PAR MOIS"),
   cesuMensuel: montant(1e6, `CESU préfinancés en euros PAR MOIS (exonérés jusqu'à ${PLAFOND_CESU} € par an)`),
@@ -34,14 +36,14 @@ const champs = {
 };
 
 export const PARAMETRES_BALAYABLES = [
-  "chiffreAffairesAnnuel", "chargesMensuelles", "salaireBrutMensuel", "loyerMensuel",
+  "chiffreAffairesAnnuel", "chargesMensuelles", "salaireBrutMensuel", "remunerationGerantMensuelle", "loyerMensuel",
   "fraisOccupationMensuels", "cesuMensuel", "autresRevenusAnnuels",
 ] as const;
 
 // Paramètres que le dirigeant choisit. Pour les autres (CA, charges, autres revenus), le net varie
 // toujours dans le même sens : un « optimum » ne serait que l'une des bornes du balayage.
 const PARAMETRES_DE_DECISION: readonly string[] = [
-  "salaireBrutMensuel", "loyerMensuel", "fraisOccupationMensuels", "cesuMensuel",
+  "salaireBrutMensuel", "remunerationGerantMensuelle", "loyerMensuel", "fraisOccupationMensuels", "cesuMensuel",
 ];
 
 // simuler accepte le CA, ou le TJM et les jours qui le donnent : le lien de partage les reporte alors sur le site
@@ -96,7 +98,8 @@ function saisieDe(s: Omit<Situation, "chiffreAffairesAnnuel" | "depassementPonct
   const parts = s.parts ?? partsFoyer(s.situation, s.enfants, s.enfantsAlternes);
   return {
     charges: s.chargesMensuelles * 12, loyer: s.loyerMensuel, frais: s.fraisOccupationMensuels, cesu: s.cesuMensuel,
-    salaireBrut: s.salaireBrutMensuel * 12, autresRev: s.autresRevenusAnnuels, revEtrangers: s.revenusEtrangersAnnuels, parts, situation: s.situation,
+    salaireBrut: s.salaireBrutMensuel * 12,
+    remunGerant: s.remunerationGerantMensuelle * 12, capital: s.capitalEtCompteCourant, autresRev: s.autresRevenusAnnuels, revEtrangers: s.revenusEtrangersAnnuels, parts, situation: s.situation,
     alterneSeule: s.enfants > 0 && s.enfantsAlternes === s.enfants,
     tauxPS: s.tauxPrelevementsSociaux, convention,
   };
@@ -169,7 +172,7 @@ function lienDe(site: string, s: Situation, tjm: number, jours: number, parts: n
     // Quand seul le CA est connu, le TJM et les jours à 0 laissent le site le reprendre tel quel
     tjm, jours, ca: s.chiffreAffairesAnnuel,
     chargesMois: s.chargesMensuelles, loyer: s.loyerMensuel, frais: s.fraisOccupationMensuels, cesu: s.cesuMensuel,
-    salMois: s.salaireBrutMensuel, autres: s.autresRevenusAnnuels, etrangers: s.revenusEtrangersAnnuels,
+    salMois: s.salaireBrutMensuel, remunMois: s.remunerationGerantMensuelle, capital: s.capitalEtCompteCourant, autres: s.autresRevenusAnnuels, etrangers: s.revenusEtrangersAnnuels,
     situation: s.situation, enfants: s.enfants, alternes: s.enfantsAlternes, parts, convention,
     tauxPS: s.tauxPrelevementsSociaux, depassementPonctuel: s.depassementPonctuel ? "oui" : "non",
   });
@@ -258,7 +261,7 @@ export function outilBalayer({ parametre, de, a, points, ...base }: z.output<typ
     saisieRetenue,
     alertes,
     precision: "Seules les valeurs listées sont calculées : resserrer de et a pour situer un changement plus précisément.",
-    legende: { sasu: "SASU IR", eurl: "EURL IR", micro: "Micro BNC", sasuIS: "SASU IS" },
+    legende: { sasu: "SASU IR", eurl: "EURL IR", micro: "Micro BNC", sasuIS: "SASU IS", eurlIS: "EURL IS" },
     bareme: BAREME,
     avertissement: AVERTISSEMENT,
   };

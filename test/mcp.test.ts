@@ -60,6 +60,15 @@ describe("serveur MCP", () => {
     });
   });
 
+  it("transmet la rémunération du gérant et le capital de l'EURL à l'IS, jusqu'au lien", async () => {
+    const r = (await appeler("simuler", { chiffreAffairesAnnuel: 106000, remunerationGerantMensuelle: 4000, capitalEtCompteCourant: 5000 })).json();
+    const attendu = simuler({ ca: 106000, charges: 0, loyer: 0, cesu: 0, salaireBrut: 0, autresRev: 0, parts: 1, situation: "seul", tauxPS: 0.186, convention: "aucune", remunGerant: 48000, capital: 5000 });
+    const eurlIS = r.statuts.find((s: { id: string }) => s.id === "eurlIS");
+    expect(eurlIS.netAnnuel).toBe(Math.round(attendu.eurlIS.disponible));
+    expect(eurlIS.detail.salaireNet).toBe(48000);
+    expect(ouvrir(r.lienPartage)).toMatchObject({ remunMois: 4000, capital: 5000 });
+  });
+
   it("n'y laisse aucune valeur d'exemple du site quand seul le CA est donné", async () => {
     const r = (await appeler("simuler", { chiffreAffairesAnnuel: 50000 })).json();
     expect(ouvrir(r.lienPartage)).toMatchObject({
@@ -93,7 +102,7 @@ describe("serveur MCP", () => {
 
   it("ne calcule la SASU IR à 0 % que sur demande, et la classe alors avec une alerte", async () => {
     const defaut = (await appeler("simuler", { chiffreAffairesAnnuel: 106000 })).json();
-    expect(defaut.statuts.map((s: { id: string }) => s.id)).toEqual(["sasu", "eurl", "micro", "sasuIS"]);
+    expect(defaut.statuts.map((s: { id: string }) => s.id)).toEqual(["sasu", "eurl", "micro", "sasuIS", "eurlIS"]);
     expect(defaut.statuts.some((s: { hypothese: boolean }) => s.hypothese)).toBe(false);
     expect(defaut.statuts.find((s: { id: string }) => s.id === "micro")).toMatchObject({ rang: null, exclu: "plafond" });
 

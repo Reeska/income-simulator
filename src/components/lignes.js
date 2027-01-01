@@ -8,10 +8,11 @@ const moins = n => `− ${fmt(n)}`;
 const cellule = (texte, classe, detail = null) => ({ texte, classe, detail });
 const montant = m => (m && m.total > 0 ? cellule(moins(m.total), "red", m.lignes) : cellule(null, "red"));
 
-export function lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer, motifs }) {
+export function lignesDetail(cols, { ca, charges, autresRev, foyer, motifs }) {
   const ligne = (key, label, rendre, options) => ({ key, label, cellules: cols.map(rendre), ...options });
   const tousRevenus = cols.map(c => netTousRevenus(c, autresRev, foyer.situation));
-  const dividendes = cols.find(c => c.dividendes)?.dividendes;
+  // SASU et EURL à l'IS ne prélèvent pas la même chose : un libellé commun quand ils diffèrent
+  const libelles = [...new Set(cols.flatMap(c => (c.dividendes ? [c.dividendes.libelle] : [])))];
   return [
     { section: "Charges d'exploitation" },
     ligne("charges", `Charges d'exploitation (${fmt(charges)})`, c => c.key === "micro"
@@ -21,7 +22,7 @@ export function lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer,
     { section: "Revenus" },
     ligne("ca", "CA", () => cellule(fmt(ca))),
     ligne("deductibles", "Charges déductibles", c => cellule(c.chargesDeductibles === null ? null : fmt(c.chargesDeductibles))),
-    salaireBrut > 0 && ligne("salaire", "Salaire net versé", c => cellule(c.salaireNet === null ? null : fmt(c.salaireNet))),
+    cols.some(c => c.salaireNet > 0) && ligne("salaire", "Salaire ou rémunération nette", c => cellule(c.salaireNet === null ? null : fmt(c.salaireNet))),
     cols.some(c => c.recus.total > 0) && ligne("recus", "Reçu de la société hors salaire (loyer, frais, CESU)", c =>
       c.recus.total > 0 ? cellule(`+ ${fmt(c.recus.total)}`, undefined, c.recus.lignes) : cellule(null)),
     ligne("imposable", autresRev > 0 ? "Revenu imposable du foyer" : "Revenu imposable (IR)", c => cellule(fmt(c.r.revenuFiscal))),
@@ -30,7 +31,7 @@ export function lignesDetail(cols, { ca, charges, salaireBrut, autresRev, foyer,
     cols.some(c => c.psBnc > 0) && ligne("psBnc", "Prélèvements sociaux (BNC)", c =>
       c.psBnc > 0 ? cellule(moins(c.psBnc), "red") : cellule(null)),
     cols.some(c => c.is) && ligne("is", "IS", c => (c.is ? cellule(moins(c.is.total), "red", c.is.lignes) : cellule(null))),
-    dividendes && ligne("dividendes", dividendes.libelle, c =>
+    libelles.length > 0 && ligne("dividendes", libelles.length === 1 ? libelles[0] : "Prélèvements sur dividendes", c =>
       c.dividendes ? cellule(moins(c.dividendes.total), "red", c.dividendes.lignes) : cellule(null)),
     ligne("ir", autresRev > 0 ? "IR dû à l'activité" : "Impôt sur le revenu (IR)", c =>
       c.r.ir > 0 ? cellule(moins(c.r.ir), "red", irTranches(c.r.revenuFiscal, foyer, autresRev)) : cellule(null, "red")),
