@@ -1,6 +1,6 @@
 // Hypothèses et limites du modèle, affichées par le site et renvoyées par le serveur MCP
 export const HYPOTHESES: readonly string[] = [
-  "Les valeurs fiscales (barème, plafonds, taux) sont celles de 2027 sur revenus 2026, relevées sur des sources officielles (loi de finances 2027 adoptée, en attente de promulgation ; minimum et plafond de la déduction de 10 % calculés) ; elles ne remplacent pas un avis d'expert-comptable.",
+  "Les valeurs fiscales (barème, plafonds, taux) sont celles de 2027 sur revenus 2026, relevées sur des sources officielles (loi de finances n° 2026-1330 du 30 décembre 2026 ; minimum et plafond de la déduction de 10 % calculés) ; elles ne remplacent pas un avis d'expert-comptable.",
   "SASU IR : ni le salaire du président ni les cotisations patronales et salariales ne sont déductibles du BNC, et le salaire n'est pas imposé une seconde fois (confirmé par un expert-comptable). Le taux de prélèvements sociaux sur le bénéfice (case 5HY) est débattu : l'administration applique 18,6 % au président non rémunéré (réponse ministérielle du 02/06/2026), position contestée. Le taux de 0 % n'est calculé que s'il est choisi : il est alors classé comme les autres, et signalé comme hypothèse contestée.",
   "Taux de cotisations forfaitaires (patronales, salariales, TNS) : pas de minimum TNS, de plafonds de sécurité sociale ni de régimes particuliers.",
   "Prélèvements sociaux des BNC sans CSG déductible ; CFE, frais comptables et réserve légale avant dividendes ignorés.",
