@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { cotisationsSalarie, netCdi, netCdiPour, avantagesAnnuels, joursTravailles, detailFreelance, tjmEquivalents, caPourNet, REGIMES } from "../src/lib/cdi";
 import { calcIR, abattementFrais } from "../src/lib/calculs";
-import { chargerParams, ecrire, stockageSalaire, lienSimulateur, reprendreDuLien, SANS_EXEMPLE, effacerSaisies, lienPartage, reprendrePartage } from "../src/lib/storage";
+import { chargerParams, ecrire, stockageSalaire, lienSimulateur, reprendreDuLien, SANS_EXEMPLE, effacerSaisies, lienPartage, reprendrePartage, navigateur, quitterPartage, estPartagee } from "../src/lib/storage";
 import { PLAFOND_MICRO } from "../src/lib/bareme2027";
 import { simuler, netComparable, motifExclusion } from "../src/lib/simulation";
 
@@ -259,29 +259,41 @@ describe("partage d'une simulation", () => {
     const d = new Map(entrees);
     return { d, get length() { return d.size; }, key: i => [...d.keys()][i] ?? null, getItem: k => d.get(k) ?? null, setItem: (k, v) => d.set(k, v), removeItem: k => d.delete(k) };
   };
-  const jamais = () => { throw new Error("aucune confirmation attendue"); };
   const auteur = () => stockage([["income-simulator:cdiBrut", "45000"], ["income-simulator:cdi.loyer", "500"], ["income-simulator:tjm", "600"]]);
   const fragment = mode => new URL(lienPartage(mode, "https://exemple.test/page", auteur())).hash;
 
+  const restitue = onglet => Object.fromEntries([...onglet.d].filter(([k]) => k.startsWith("income-simulator:")));
+
   it("ne porte que les saisies du mode et les restitue à l'identique", () => {
     expect(fragment("simulateur")).toBe("#partage=simulateur&tjm=600");
-    const visiteur = stockage();
-    expect(reprendrePartage("salaire", fragment("salaire"), jamais, visiteur)).toBe(true);
-    expect(Object.fromEntries(visiteur.d)).toEqual({ "income-simulator:cdiBrut": "45000", "income-simulator:cdi.loyer": "500" });
+    const visiteur = stockage(), onglet = stockage();
+    expect(reprendrePartage("salaire", fragment("salaire"), visiteur, onglet)).toBe(true);
+    expect(restitue(onglet)).toEqual({ "income-simulator:cdiBrut": "45000", "income-simulator:cdi.loyer": "500" });
   });
 
-  it("ne remplace des saisies existantes qu'avec l'accord du visiteur", () => {
-    const visiteur = stockage([["income-simulator:tjm", "400"], ["income-simulator:loyer", "900"]]);
-    expect(reprendrePartage("simulateur", fragment("simulateur"), () => false, visiteur)).toBe(true);
-    expect(visiteur.d.get("income-simulator:tjm")).toBe("400");
-    reprendrePartage("simulateur", fragment("simulateur"), () => true, visiteur);
-    expect(Object.fromEntries(visiteur.d)).toEqual({ "income-simulator:tjm": "600" });
+  it("ouvre le lien à part, sans toucher à la saisie du visiteur, qui revient quand il quitte", () => {
+    const saisie = [["income-simulator:tjm", "400"], ["income-simulator:loyer", "900"], ["income-simulator:cdiBrut", "30000"]];
+    const visiteur = stockage(saisie), onglet = stockage();
+    const page = navigateur(visiteur, onglet);
+    reprendrePartage("simulateur", fragment("simulateur"), visiteur, onglet);
+    expect(estPartagee("simulateur", onglet)).toBe(true);
+    expect(page.getItem("income-simulator:tjm")).toBe("600");
+    expect(page.getItem("income-simulator:loyer")).toBeNull();
+    expect(page.getItem("income-simulator:cdiBrut")).toBe("30000"); // l'autre mode reste celui du visiteur
+    page.setItem("income-simulator:tjm", "650"); // une retouche reste dans l'onglet
+    expect(lienPartage("simulateur", "https://exemple.test/", page)).toContain("tjm=650");
+    expect(Object.fromEntries(visiteur.d)).toEqual(Object.fromEntries(saisie));
+
+    quitterPartage("simulateur", onglet);
+    expect(page.getItem("income-simulator:tjm")).toBe("400");
+    expect(onglet.d.size).toBe(0);
   });
 
   it("ignore les autres fragments et les clés inconnues", () => {
-    const visiteur = stockage();
-    expect(reprendrePartage("salaire", fragment("simulateur"), jamais, visiteur)).toBe(false);
-    reprendrePartage("simulateur", "#partage=simulateur&autre=1&cdiBrut=2&constructor=3", jamais, visiteur);
+    const visiteur = stockage(), onglet = stockage();
+    expect(reprendrePartage("salaire", fragment("simulateur"), visiteur, onglet)).toBe(false);
+    reprendrePartage("simulateur", "#partage=simulateur&autre=1&cdiBrut=2&constructor=3", visiteur, onglet);
+    expect(restitue(onglet)).toEqual({});
     expect(visiteur.d.size).toBe(0);
   });
 });

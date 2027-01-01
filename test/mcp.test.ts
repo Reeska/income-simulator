@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { simuler } from "../src/lib/simulation";
-import { chargerParams, reprendrePartage } from "../src/lib/storage";
+import { chargerParams, navigateur, reprendrePartage } from "../src/lib/storage";
 
 const chemin = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const client = new Client({ name: "test", version: "1.0.0" });
@@ -43,8 +43,13 @@ describe("serveur MCP", () => {
       get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null,
       getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k),
     };
-    expect(reprendrePartage("simulateur", new URL(lien).hash, () => true, store)).toBe(true);
-    return chargerParams(store);
+    const onglet = new Map<string, string>();
+    const temporaire = {
+      get length() { return onglet.size; }, key: (i: number) => [...onglet.keys()][i] ?? null,
+      getItem: (k: string) => onglet.get(k) ?? null, setItem: (k: string, v: string) => void onglet.set(k, v), removeItem: (k: string) => void onglet.delete(k),
+    };
+    expect(reprendrePartage("simulateur", new URL(lien).hash, store, temporaire)).toBe(true);
+    return chargerParams(navigateur(store, temporaire));
   };
 
   it("donne un lien que le site rouvre avec la même saisie", async () => {

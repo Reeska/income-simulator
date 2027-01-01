@@ -4,8 +4,7 @@ import type { Mode } from "./storage";
 
 export function ouvrirPartage(mode: Mode): void {
   try {
-    const demander = () => window.confirm("Ouvrir la simulation partagée ? Elle remplacera vos saisies de ce mode.");
-    if (reprendrePartage(mode, location.hash, demander)) history.replaceState(null, "", location.pathname + location.search);
+    if (reprendrePartage(mode, location.hash)) history.replaceState(null, "", location.pathname + location.search);
   } catch { /* stockage indisponible : la page s'affiche avec ses valeurs habituelles */ }
   // Un lien collé dans un onglet déjà ouvert sur la page ne change que le fragment
   window.addEventListener("hashchange", () => { if (location.hash.startsWith("#partage=")) location.reload(); });

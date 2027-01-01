@@ -20,6 +20,7 @@ import ChoixPuma from "./components/ChoixPuma.jsx";
 import Pied from "./components/Pied.jsx";
 import Reinitialiser from "./components/Reinitialiser.jsx";
 import Partager from "./components/Partager.jsx";
+import Simulations, { BandeauPartage } from "./components/Simulations.jsx";
 
 export default function Simulator() {
   const [init] = useState(chargerParams);
@@ -108,9 +109,11 @@ export default function Simulator() {
         }} />
         <SyntheseMini synthese={synthese} variante="mobile" />
 
+        <BandeauPartage mode="simulateur" />
         <main className="layout">
           {/* ── Paramètres ── */}
           <aside className="side" aria-label="Vos paramètres">
+              <Simulations mode="simulateur" />
               <section className="card" aria-labelledby="h-activite">
                 <CardHead icone="activite" numero={1} titre="Activité" id="h-activite" corpsId="corps-activite"
                   ouvert={ouvert.activite} onBasculer={basculer("activite")} resume={resumeActivite}>Ce que vous facturez</CardHead>
