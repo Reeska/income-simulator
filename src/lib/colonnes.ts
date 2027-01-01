@@ -1,8 +1,8 @@
 // Colonnes du tableau comparatif : chaque régime est ramené à la même structure,
 // que le tableau lit ligne par ligne (plus de cellules écrites à la main par colonne).
 import {
-  TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET, COTIS_MICRO, TAUX_PS_PATRI, PFU, PFU_IR,
-  COTIS_MIN_TNS, IS_PLAFOND, IS_TAUX_REDUIT, IS_TAUX_NORMAL, SEUIL_DIVIDENDES_TNS,
+  TAUX_PATRONAL, TAUX_SALARIAL, COTIS_MICRO, TAUX_PS_PATRI, PFU, PFU_IR,
+  IS_PLAFOND, IS_TAUX_REDUIT, IS_TAUX_NORMAL, SEUIL_DIVIDENDES_TNS,
 } from "./calculs";
 import type { Situation } from "./calculs";
 import { fmt, pctFr } from "./format";
@@ -21,7 +21,7 @@ export interface Colonne {
   // champs communs à tous les régimes
   r: {
     disponible: number; ir: number; irFoyer: number; irSansActivite: number; revenuFiscal: number; tmi: number;
-    psFoncier?: number; tresorerie?: number; depassePlafond?: boolean; depassementTolere?: boolean; sansActivite?: boolean;
+    psFoncier?: number; taxePuma?: number; pumaEventuelle?: number; horsBareme?: number; tresorerie?: number; depassePlafond?: boolean; depassementTolere?: boolean; sansActivite?: boolean;
   };
   // net comparable entre régimes : en micro, les charges d'exploitation sont payées sur le net
   comparable: number;
@@ -75,18 +75,32 @@ function impotSocietes({ is, resultatFiscal }: { is: number; resultatFiscal: num
   };
 }
 
+function cotisationsEurl({ cotisations: c }: Simulation["eurl"]): Montant {
+  if (!c) return { total: 0, lignes: null };
+  return {
+    total: c.total,
+    lignes: [
+      { label: "Retraite", value: moins(c.retraite), sub: true },
+      { label: "Maladie, indemnités journalières, invalidité", value: moins(c.sante), sub: true },
+      ...(c.famille > 0 ? [{ label: "Allocations familiales", value: moins(c.famille), sub: true }] : []),
+      ...(c.csg > 0 ? [{ label: "CSG-CRDS", value: moins(c.csg), sub: true }] : []),
+      { label: "Formation professionnelle", value: moins(c.formation), sub: true },
+      { label: "Cotisations TNS", value: moins(c.total), bold: true, red: true },
+    ],
+  };
+}
+
 function colonneEurlIS(r: Simulation["eurlIS"], recus: Montant, deductibles: number): Omit<Colonne, "comparable"> {
-  const cotisations = r.cotisRemuneration + r.cotisDividendes + r.cotisComplement;
+  const cotisations = r.cotisRemuneration + r.cotisDividendes;
   const seuil = `${pctFr(SEUIL_DIVIDENDES_TNS)} du capital`;
   return {
     key: "eurlIS", label: "EURL IS", sub: r.bareme ? "Barème 2OP" : "PFU", r,
-    chargesDeductibles: deductibles + r.salaireNet + r.cotisRemuneration + r.cotisComplement,
+    chargesDeductibles: deductibles + r.salaireNet + r.cotisRemuneration,
     cotisations: {
       total: cotisations,
       lignes: cotisations > 0 ? [
-        { label: `Sur la rémunération (${pctFr(TNS_SUR_NET)} du net)`, value: moins(r.cotisRemuneration), sub: true },
+        { label: r.salaireNet > 0 ? `Sur la rémunération (${pctFr(r.cotisRemuneration / r.salaireNet)} du net)` : "Minimum, sans rémunération", value: moins(r.cotisRemuneration), sub: true },
         { label: `Sur les dividendes au-delà de ${seuil}`, value: moins(r.cotisDividendes), sub: true },
-        ...(r.cotisComplement > 0 ? [{ label: `Complément jusqu'au minimum de ${fmt(COTIS_MIN_TNS)}`, value: moins(r.cotisComplement), sub: true }] : []),
         { label: "Total", value: moins(cotisations), bold: true, red: true },
       ] : null,
     },
@@ -144,7 +158,7 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
       recus: recusDe(loyerSasu, fraisSasu, cesuAnnuel), salaireNet: sasu.salaireNet },
     { key: "eurl", label: "EURL IR", sub: "", r: eurl,
       chargesDeductibles: charges + loyerAnnuel + fraisAnnuel + cesuAnnuel,
-      cotisations: { total: eurl.cotisTNS, lignes: [{ label: eurl.auMinimum ? "Cotisations TNS minimales" : `Cotisations TNS (${pctFr(TNS_SUR_NET)} du net)`, value: moins(eurl.cotisTNS), bold: true, red: true }] },
+      cotisations: cotisationsEurl(eurl),
       psBnc: 0, is: null, dividendes: null,
       recus: recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), salaireNet: null },
     { key: "micro", label: "Micro BNC", sub: "", r: micro,

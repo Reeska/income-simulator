@@ -174,9 +174,27 @@ describe("serveur MCP", () => {
 
   it("donne l'optimum d'un salaire, global et pour chaque statut", async () => {
     const r = (await appeler("balayer", { chiffreAffairesAnnuel: 106000, parametre: "salaireBrutMensuel", de: 0, a: 8000, points: 9 })).json();
-    expect(r.optimum).toMatchObject({ valeur: 0, id: "sasuIS" });
-    expect(r.optimumParStatut.sasuIS.valeur).toBe(0);
+    expect(r.optimum).toMatchObject({ valeur: 0, id: "eurlIS" });
+    // un salaire de 1 000 € brut par mois efface presque toute la taxe PUMa
+    expect(r.optimumParStatut.sasuIS.valeur).toBe(1000);
     expect(r.optimumParStatut.micro).toBeNull();
+  });
+
+  it("transmet les saisies de la taxe PUMa, jusqu'au lien, et signale la taxe", async () => {
+    const sasuIS = (r: { statuts: { id: string; detail: { taxePuma: number } }[] }) => r.statuts.find(s => s.id === "sasuIS")!.detail.taxePuma;
+    const sans = (await appeler("simuler", { chiffreAffairesAnnuel: 100000 })).json();
+    expect(sasuIS(sans)).toBe(3589);
+    expect(sans.alertes.filter((x: string) => x.includes("PUMa"))).toHaveLength(2);
+    const activite = (await appeler("simuler", { chiffreAffairesAnnuel: 100000, autresRevenusActiviteAnnuels: 12000 })).json();
+    expect(sasuIS(activite)).toBe(0);
+    expect(activite.alertes.some((x: string) => x.includes("PUMa"))).toBe(false);
+    expect(ouvrir(activite.lienPartage)).toMatchObject({ revActivite: 12000, exonerePuma: false });
+    const exonere = (await appeler("simuler", { chiffreAffairesAnnuel: 100000, exonerationTaxePuma: true })).json();
+    expect(sasuIS(exonere)).toBe(0);
+    expect(ouvrir(exonere.lienPartage)).toMatchObject({ revActivite: 0, exonerePuma: true });
+    // Un lien d'avant ces champs s'ouvre encore, avec leurs valeurs par défaut
+    const ancien = sans.lienPartage.replace(/&(activite|exonerePuma)=[^&]*/g, "");
+    expect(ouvrir(ancien)).toMatchObject({ ca: 100000, revActivite: 0, exonerePuma: false });
   });
 
   it("rappelle dans un balayage les valeurs retenues et les alertes", async () => {

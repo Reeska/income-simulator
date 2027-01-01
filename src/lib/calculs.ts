@@ -3,8 +3,9 @@
 import {
   TRANCHES, COTIS_MICRO, COTIS_MIN_TNS, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER,
   ABATT_FRAIS_MIN, ABATT_FRAIS_MAX, PLAFOND_DEMI_PART, PLAFOND_ISOLE, DECOTE_TAUX, DECOTE_SEUL, DECOTE_COUPLE, CEHR,
+  PASS, COTIS_TNS, PUMA,
 } from "./bareme2027";
-export { TRANCHES, COTIS_MICRO, COTIS_MIN_TNS, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER };
+export { TRANCHES, COTIS_MICRO, COTIS_MIN_TNS, PLAFOND_MICRO, PLAFOND_CESU, TAUX_PS_FONCIER, PUMA };
 
 // Le foyer peut être un nombre de parts (situation déduite : couple à partir de 2 parts)
 // ou { parts, situation, alterneSeule } avec situation = "seul" | "couple" | "isole" (parent isolé)
@@ -54,8 +55,10 @@ function baremeParts(revenu: number, parts: number) {
 }
 
 // Détail du calcul : barème par parts, plafonnement du quotient familial, décote, CEHR,
-// puis crédit d'impôt sur la part des revenus étrangers
-export function calcIRDetail(revenuImposable: number, f: Foyer) {
+// puis crédit d'impôt sur la part des revenus étrangers.
+// `horsBareme` : revenus absents du barème mais compris dans le revenu fiscal de référence (dividendes au PFU,
+// abattement de 40 % sur les dividendes). Ils ne comptent que pour la contribution sur les hauts revenus.
+export function calcIRDetail(revenuImposable: number, f: Foyer, horsBareme = 0) {
   const { parts, situation, alterneSeule, etranger = 0 } = foyerDe(f);
   const couple = situation === "couple";
   const partsBase = couple ? 2 : 1;
@@ -76,20 +79,21 @@ export function calcIRDetail(revenuImposable: number, f: Foyer) {
   }
   const decote = Math.min(brut, Math.max(0, (couple ? DECOTE_COUPLE : DECOTE_SEUL) - DECOTE_TAUX * brut));
   const [bas, haut] = couple ? CEHR.couple : CEHR.seul;
-  const cehr = Math.max(0, Math.min(revenu, haut) - bas) * 0.03 + Math.max(0, revenu - haut) * 0.04;
+  const reference = revenu + Math.max(0, horsBareme);
+  const cehr = Math.max(0, Math.min(reference, haut) - bas) * 0.03 + Math.max(0, reference - haut) * 0.04;
   const mondial = brut - decote + cehr;
   // Impôt français correspondant aux revenus étrangers : mondial × étranger / revenu mondial
-  const credit = etranger > 0 ? mondial * etranger / revenu : 0;
+  const credit = etranger > 0 ? (brut - decote) * etranger / revenu + cehr * etranger / reference : 0;
   return { irParts, plafonnement, brut, decote, cehr, credit, total: mondial - credit };
 }
 
-export function calcIR(revenuImposable: number, f: Foyer): number {
-  return calcIRDetail(revenuImposable, f).total;
+export function calcIR(revenuImposable: number, f: Foyer, horsBareme = 0): number {
+  return calcIRDetail(revenuImposable, f, horsBareme).total;
 }
 // Seul le supplément d'impôt dû à l'activité lui est imputé :
 // calcIR(autres + activité) − calcIR(autres)
-export function irActivite(revenuFiscal: number, autresRev: number, parts: Foyer) {
-  const irFoyer        = calcIR(revenuFiscal, parts);
+export function irActivite(revenuFiscal: number, autresRev: number, parts: Foyer, horsBareme = 0) {
+  const irFoyer        = calcIR(revenuFiscal, parts, horsBareme);
   const irSansActivite = calcIR(Math.max(0, autresRev), parts);
   return { irFoyer, irSansActivite, ir: irFoyer - irSansActivite };
 }
@@ -98,12 +102,24 @@ export function getTMI(revenuFiscal: number, f: Foyer): number {
   return TRANCHES.slice().reverse().find(t => (revenuFiscal + etranger) / parts > t.min)?.taux ?? 0;
 }
 
+// ── Taxe PUMa (cotisation subsidiaire maladie) ─────────────────────────────
+// Due quand les revenus d'activité sont faibles et ceux du capital élevés.
+// `activite` : revenus d'activité perçus en France en dehors de la société simulée.
+// `exonere` : conjoint marié ou pacsé au-dessus du seuil, ou retraite, rente ou chômage perçus.
+export interface SituationPuma { activite?: number; exonere?: boolean }
+
+export function calcPuma(capital: number, activiteSociete: number, { activite = 0, exonere = false }: SituationPuma = {}): number {
+  if (exonere) return 0;
+  const reste = Math.max(0, 1 - (Math.max(0, activite) + Math.max(0, activiteSociete)) / PUMA.seuilActivite);
+  return PUMA.taux * Math.max(0, Math.min(capital, PUMA.plafond) - PUMA.abattement) * reste;
+}
+
 // ── SASU à l'IR — assimilé salarié ────────────────────────────────────────
 export const TAUX_PATRONAL = 0.45;
 export const TAUX_SALARIAL = 0.23;
 export const ABATT_FRAIS   = 0.10;
 
-// 10 % du salaire net, entre 509 € et 14 555 € (sans pouvoir dépasser le salaire lui-même)
+// 10 % du salaire net, entre le minimum et le plafond légaux (sans pouvoir dépasser le salaire lui-même)
 export function abattementFrais(salaireNet: number): number {
   return Math.min(salaireNet, Math.max(ABATT_FRAIS_MIN, Math.min(ABATT_FRAIS_MAX, salaireNet * ABATT_FRAIS)));
 }
@@ -118,7 +134,7 @@ export const TAUX_PS_PATRI = 0.186;  // patrimoine — LFSS 2026 (ex 17,2%)
 // non imposables pour le dirigeant
 // BNC fiscal = CA - charges - loyer - exonere
 // Disponible = CA - charges - cotisPatronales - cotisSalariales + loyer + exonere - IR
-export function calcSasu(ca: number, charges: number, loyer: number, exonere: number, salaireBrut: number, autresRev: number, parts: Foyer, tauxPS: number) {
+export function calcSasu(ca: number, charges: number, loyer: number, exonere: number, salaireBrut: number, autresRev: number, parts: Foyer, tauxPS: number, puma: SituationPuma = {}) {
   const cotisPatronales = salaireBrut * TAUX_PATRONAL;
   const cotisSalariales = salaireBrut * TAUX_SALARIAL;
   const salaireNet      = salaireBrut - cotisSalariales;
@@ -135,36 +151,84 @@ export function calcSasu(ca: number, charges: number, loyer: number, exonere: nu
   const tresoAvantIR    = ca - charges - cotisPatronales - cotisSalariales;
   const psFoncier       = loyerImp * TAUX_PS_FONCIER;
   const disponible      = tresoAvantIR - ir - ps - psFoncier;
+  // Si le bénéfice est un revenu du patrimoine (PS à 18,6 %), la taxe PUMa pourrait s'y appliquer. Aucune source
+  // consultée ne tranche : montant signalé, mais non déduit
+  const pumaEventuelle  = tauxPS === TAUX_PS_PATRI ? calcPuma(bicFiscal + loyerImp, salaireNet, puma) : 0;
   // Note : loyer et remboursements exonérés se neutralisent (charge société = revenu personnel)
-  return { cotisPatronales, cotisSalariales, salaireNet, bicFiscal, loyerImp, psFoncier, tresoAvantIR, tresorerie, ps, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
+  return { cotisPatronales, cotisSalariales, salaireNet, bicFiscal, loyerImp, psFoncier, tresoAvantIR, tresorerie, ps, revenuFiscal, ir, irFoyer, irSansActivite, disponible, pumaEventuelle,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
 // ── EURL à l'IR — gérant TNS ─────────────────────────────────────────────
 // En EURL à l'IR (régime transparent), la rémunération du gérant N'EST PAS
 // déductible du BIC. L'intégralité du bénéfice est imposable au nom du gérant.
-// Le gérant paie ses cotisations TNS sur ce bénéfice net.
-// Cotis TNS ≈ 45 % du net → net = BIC / 1.45 ; cotis = BIC × 0.45/1.45
-export const TNS_SUR_NET = 0.45;
+// Le gérant paie ses cotisations TNS sur ce bénéfice.
 
-// Plancher des cotisations TNS d'une année d'activité. Sans chiffre d'affaires, il n'y a pas de scénario à chiffrer.
-const plancherTNS = (ca: number) => (ca > 0 ? COTIS_MIN_TNS : 0);
+// Taux progressif : interpolé entre les points [assiette en PASS, taux], constant en dehors
+function tauxProgressif(points: [number, number][], assiette: number): number {
+  const x = assiette / PASS;
+  let avant = points[0]!;
+  if (x <= avant[0]) return avant[1];
+  for (const point of points) {
+    if (x <= point[0]) return avant[1] + (point[1] - avant[1]) * (x - avant[0]) / (point[0] - avant[0]);
+    avant = point;
+  }
+  return avant[1];
+}
+
+// Cotisations et contributions d'une année complète, pour un revenu avant cotisations
+// (bénéfice à l'IR ; rémunération, cotisations et dividendes au-delà du seuil à l'IS)
+export function cotisationsTNS(revenu: number) {
+  const t = COTIS_TNS;
+  const r = Math.max(0, revenu);
+  const abattement = Math.min(t.abattement.max * PASS, Math.max(t.abattement.min * PASS, r * t.abattement.taux));
+  const assiette = Math.max(0, r - abattement);
+  const entre = (min: number, max: number) => Math.min(max, Math.max(min, assiette));
+  const plafondMaladie = t.maladie.at(-1)![0] * PASS;
+  const base = entre(t.retraiteBase.plancher, Infinity);
+  const maladie = Math.min(assiette, plafondMaladie) * tauxProgressif(t.maladie, assiette) + Math.max(0, assiette - plafondMaladie) * t.maladieAuDela;
+  const indemnites = entre(t.indemnites.plancher * PASS, t.indemnites.plafond * PASS) * t.indemnites.taux;
+  const retraite = Math.min(base, PASS) * t.retraiteBase.taux + Math.max(0, base - PASS) * t.retraiteBase.auDela
+    + Math.min(assiette, PASS) * t.retraiteComplementaire.taux
+    + Math.max(0, Math.min(assiette, t.retraiteComplementaire.plafond * PASS) - PASS) * t.retraiteComplementaire.auDela;
+  const invalidite = entre(t.invalidite.plancher * PASS, PASS) * t.invalidite.taux;
+  const famille = assiette * tauxProgressif(t.allocationsFamiliales, assiette);
+  const csgNonDeductible = assiette * t.csgNonDeductible;
+  const csg = assiette * t.csgDeductible + csgNonDeductible;
+  const total = maladie + indemnites + retraite + invalidite + famille + csg + t.formation;
+  return { total, csgNonDeductible, sante: maladie + indemnites + invalidite, retraite, famille, csg, formation: t.formation };
+}
+
+// Cotisations qui s'ajoutent à une rémunération nette : le revenu avant cotisations qui la laisse, par dichotomie.
+// Sans rémunération, le minimum reste dû.
+function cotisationsSurNet(net: number) {
+  if (net <= 0) return { revenu: 0, ...cotisationsTNS(0) };
+  let bas = net, haut = net + cotisationsTNS(0).total;
+  while (haut - cotisationsTNS(haut).total < net) haut *= 2;
+  while (haut - bas > 1e-7 * Math.max(1, haut / 1000)) {
+    const milieu = (bas + haut) / 2;
+    if (milieu - cotisationsTNS(milieu).total < net) bas = milieu; else haut = milieu;
+  }
+  return { revenu: haut, ...cotisationsTNS(haut) };
+}
 
 export function calcEurl(ca: number, charges: number, loyer: number, exonere: number, autresRev: number, parts: Foyer) {
   const bicBrut      = Math.max(0, ca - charges - loyer - exonere); // rémunération NON déductible
-  const forfait      = bicBrut - bicBrut / (1 + TNS_SUR_NET);
-  const cotisTNS     = Math.max(plancherTNS(ca), forfait);
-  const auMinimum    = cotisTNS > forfait;
+  // Sans chiffre d'affaires, il n'y a pas de scénario à chiffrer
+  const cotisations  = ca > 0 ? cotisationsTNS(bicBrut) : null;
+  const cotisTNS     = cotisations?.total ?? 0;
   const bicNet       = Math.max(0, bicBrut - cotisTNS);   // net après cotis TNS
   // Négative si loyer, CESU, frais remboursés et charges dépassent le CA, ou si le reste ne paie pas le minimum
   const tresorerie   = ca - charges - loyer - exonere - bicNet - cotisTNS;
   // loyer reçu = revenu foncier imposable personnellement
   const loyerImp     = loyerImposable(loyer);
-  const revenuFiscal = Math.max(0, bicNet + autresRev + loyerImp);
+  // La CSG non déductible reste imposable
+  const bicImposable = Math.max(0, bicBrut - cotisTNS + (cotisations?.csgNonDeductible ?? 0));
+  const revenuFiscal = Math.max(0, bicImposable + autresRev + loyerImp);
   const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
   const psFoncier    = loyerImp * TAUX_PS_FONCIER;
   const disponible   = bicNet + loyer + exonere - ir - psFoncier;
-  return { tresorerie, cotisTNS, auMinimum, bicBrut, bicNet, loyerImp, psFoncier, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
+  return { tresorerie, cotisTNS, cotisations, bicBrut, bicNet, loyerImp, psFoncier, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
@@ -186,7 +250,7 @@ export function calcMicro(ca: number, autresRev: number, parts: Foyer) {
 // ── SASU à l'IS ────────────────────────────────────────────────────────────
 // Salaire déductible du résultat → réduit l'assiette IS
 // IS : 15% sur les 42 500 premiers €, 25% au-delà
-// Dividendes : flat tax 30% (PFU) sur le résultat après IS
+// Dividendes : flat tax 31,4 % (PFU) sur le résultat après IS
 // Loyer : charge déductible société, revenu foncier personnel (micro-foncier −30%)
 export const IS_TAUX_REDUIT  = 0.15;
 export const IS_TAUX_NORMAL  = 0.25;
@@ -214,18 +278,27 @@ function resultatSasuIS(ca: number, charges: number, loyer: number, exonere: num
 }
 
 // Partie personnelle, SASU et EURL à l'IS : IR sur salaire ou rémunération du gérant (+ dividendes imposables) + loyer + autres revenus
-function netPersonnelIS(soc: { salaireNet: number }, dividendesImp: number, dividendesNets: number, loyer: number, exonere: number, autresRev: number, parts: Foyer) {
-  const salaireImp   = soc.salaireNet - abattementFrais(soc.salaireNet);
+// salaireImposable : avant la déduction de 10 %, quand il diffère du net perçu
+// dividendesImp : part au barème ; dividendesHorsBareme : le reste, qui compte pour la contribution sur les hauts revenus
+// capital et activite : revenus retenus pour la taxe PUMa, hors loyer
+interface Personnel {
+  salaireNet: number; salaireImposable?: number; dividendesImp: number; dividendesHorsBareme: number;
+  dividendesNets: number; capital: number; activite: number; puma: SituationPuma;
+}
+function netPersonnelIS(p: Personnel, loyer: number, exonere: number, autresRev: number, parts: Foyer) {
+  const brutImposable = p.salaireImposable ?? p.salaireNet;
+  const salaireImp   = brutImposable - abattementFrais(brutImposable);
   const loyerImp     = loyerImposable(loyer);
-  const revenuFiscal = Math.max(0, salaireImp + dividendesImp + loyerImp + autresRev);
-  const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts);
+  const revenuFiscal = Math.max(0, salaireImp + p.dividendesImp + loyerImp + autresRev);
+  const { ir, irFoyer, irSansActivite } = irActivite(revenuFiscal, autresRev, parts, p.dividendesHorsBareme);
   const psFoncier    = loyerImp * TAUX_PS_FONCIER;
-  const disponible   = soc.salaireNet + dividendesNets + loyer + exonere - ir - psFoncier;
-  return { salaireImp, loyerImp, psFoncier, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
+  const taxePuma     = calcPuma(p.capital + loyerImp, p.activite, p.puma);
+  const disponible   = p.salaireNet + p.dividendesNets + loyer + exonere - ir - psFoncier - taxePuma;
+  return { salaireImp, taxePuma, horsBareme: p.dividendesHorsBareme, loyerImp, psFoncier, revenuFiscal, ir, irFoyer, irSansActivite, disponible,
            tmi: getTMI(revenuFiscal, parts) };
 }
 
-export function calcSasuIS(ca: number, charges: number, loyer: number, exonere: number, salaireBrut: number, autresRev: number, parts: Foyer) {
+export function calcSasuIS(ca: number, charges: number, loyer: number, exonere: number, salaireBrut: number, autresRev: number, parts: Foyer, puma: SituationPuma = {}) {
   const soc = resultatSasuIS(ca, charges, loyer, exonere, salaireBrut);
   const resultatApresIS = soc.resultatFiscal - soc.is;
   // Dividendes = résultat après IS distribué en totalité (hypothèse simulateur)
@@ -233,7 +306,8 @@ export function calcSasuIS(ca: number, charges: number, loyer: number, exonere: 
   const pfuDividendes   = dividendesBruts * PFU;
   const dividendesNets  = dividendesBruts - pfuDividendes;
   // Le PFU est libératoire : les dividendes n'entrent pas dans le revenu fiscal
-  const perso = netPersonnelIS(soc, 0, dividendesNets, loyer, exonere, autresRev, parts);
+  const perso = netPersonnelIS({ salaireNet: soc.salaireNet, dividendesImp: 0, dividendesHorsBareme: dividendesBruts, dividendesNets,
+    capital: dividendesBruts, activite: soc.salaireNet, puma }, loyer, exonere, autresRev, parts);
   return { ...soc, ...perso, resultatApresIS, dividendesBruts, dividendesNets, pfuDividendes };
 }
 
@@ -245,7 +319,7 @@ const ABATT_DIV    = 0.40;
 const PS_DIV       = TAUX_PS_PATRI;    // 18,6% sur brut
 const CSG_DEDUCT   = 0.068;            // partie déductible de la CSG
 
-export function calcSasuIS_bareme(ca: number, charges: number, loyer: number, exonere: number, salaireBrut: number, autresRev: number, parts: Foyer) {
+export function calcSasuIS_bareme(ca: number, charges: number, loyer: number, exonere: number, salaireBrut: number, autresRev: number, parts: Foyer, puma: SituationPuma = {}) {
   const soc = resultatSasuIS(ca, charges, loyer, exonere, salaireBrut);
   const dividendesBruts = soc.resultatFiscal - soc.is;
   // PS sur dividendes bruts (pas d'abattement)
@@ -253,7 +327,9 @@ export function calcSasuIS_bareme(ca: number, charges: number, loyer: number, ex
   // Base IR dividendes : abattement 40% + CSG déductible 6,8%
   const dividendesImp   = dividendesBruts * (1 - ABATT_DIV) - dividendesBruts * CSG_DEDUCT;
   const dividendesNets  = dividendesBruts - psDividendes;
-  const perso = netPersonnelIS(soc, dividendesImp, dividendesNets, loyer, exonere, autresRev, parts);
+  // Le revenu fiscal de référence reprend l'abattement de 40 %
+  const perso = netPersonnelIS({ salaireNet: soc.salaireNet, dividendesImp, dividendesHorsBareme: dividendesBruts * ABATT_DIV, dividendesNets,
+    capital: dividendesBruts, activite: soc.salaireNet, puma }, loyer, exonere, autresRev, parts);
   return { ...soc, ...perso, dividendesBruts, psDividendes, dividendesNets, dividendesImp };
 }
 
@@ -266,29 +342,18 @@ export function calcSasuIS_bareme(ca: number, charges: number, loyer: number, ex
 export const SEUIL_DIVIDENDES_TNS = 0.10;
 
 // `capital` : capital social + primes d'émission + solde moyen annuel du compte courant d'associé
-export function calcEurlIS(ca: number, charges: number, loyer: number, exonere: number, remuneration: number, capital: number, autresRev: number, parts: Foyer, bareme = false) {
-  const cotisRemuneration = remuneration * TNS_SUR_NET;
-  const avantComplement   = ca - charges - loyer - exonere - remuneration - cotisRemuneration;
-  const seuil             = Math.max(0, capital) * SEUIL_DIVIDENDES_TNS;
-  // Même convention que l'EURL à l'IR : cotisations = 45 % de ce qui reste après elles
-  const surDividendes     = (dividendes: number) => Math.max(0, dividendes - seuil) * TNS_SUR_NET / (1 + TNS_SUR_NET);
-  // Complément jusqu'au minimum, payé par la société et déductible. Il réduit les dividendes, donc leurs
-  // cotisations : on l'ajuste jusqu'à stabilité (l'écart est divisé par 3 au moins à chaque passage)
-  let cotisComplement = 0;
-  for (let i = 0; i < 30; i++) {
-    const resultat = Math.max(0, avantComplement - cotisComplement);
-    const suivant = Math.max(0, plancherTNS(ca) - cotisRemuneration - surDividendes(resultat - calcIS(resultat)));
-    const stable = Math.abs(suivant - cotisComplement) < 1e-6;
-    cotisComplement = suivant;
-    if (stable) break;
-  }
-  const tresorerie        = avantComplement - cotisComplement;
+export function calcEurlIS(ca: number, charges: number, loyer: number, exonere: number, remuneration: number, capital: number, autresRev: number, parts: Foyer, bareme = false, puma: SituationPuma = {}) {
+  const sansCotisation    = { revenu: 0, total: 0, csgNonDeductible: 0 };
+  const surRemuneration   = ca > 0 ? cotisationsSurNet(remuneration) : sansCotisation; // dont le minimum
+  const cotisRemuneration = surRemuneration.total;
+  const tresorerie        = ca - charges - loyer - exonere - remuneration - cotisRemuneration;
   const resultatFiscal    = Math.max(0, tresorerie);
   const is                = calcIS(resultatFiscal);
   const dividendesBruts   = resultatFiscal - is;
-  const dividendesSousSeuil = Math.min(dividendesBruts, seuil);
+  const dividendesSousSeuil = Math.min(dividendesBruts, Math.max(0, capital) * SEUIL_DIVIDENDES_TNS);
   const dividendesAuDela  = dividendesBruts - dividendesSousSeuil;
-  const cotisDividendes   = surDividendes(dividendesBruts);
+  // Ils s'ajoutent à la rémunération dans l'assiette : leurs cotisations sont le supplément dû
+  const cotisDividendes   = dividendesAuDela > 0 ? cotisationsTNS(surRemuneration.revenu + dividendesAuDela).total - cotisRemuneration : 0;
   const psDividendes      = dividendesSousSeuil * PS_DIV;
   const irForfaitaire     = bareme ? 0 : dividendesBruts * PFU_IR;
   // Barème : abattement 40 %, et CSG déductible sur la seule part soumise aux prélèvements sociaux.
@@ -296,20 +361,26 @@ export function calcEurlIS(ca: number, charges: number, loyer: number, exonere: 
   const dividendesImp     = bareme ? dividendesBruts * (1 - ABATT_DIV) - dividendesSousSeuil * CSG_DEDUCT : 0;
   const dividendesNets    = dividendesBruts - cotisDividendes - psDividendes - irForfaitaire;
   const salaireNet        = remuneration;
-  const perso = netPersonnelIS({ salaireNet }, dividendesImp, dividendesNets, loyer, exonere, autresRev, parts);
-  return { bareme, tresorerie, resultatFiscal, is, salaireNet, cotisRemuneration, cotisDividendes, cotisComplement, dividendesBruts,
+  const perso = netPersonnelIS({
+    salaireNet, salaireImposable: remuneration > 0 ? remuneration + surRemuneration.csgNonDeductible : 0,
+    dividendesImp, dividendesHorsBareme: bareme ? dividendesBruts * ABATT_DIV : dividendesBruts, dividendesNets,
+    // Les dividendes soumis aux cotisations comptent comme un revenu d'activité
+    capital: dividendesSousSeuil, activite: remuneration + dividendesAuDela, puma,
+  }, loyer, exonere, autresRev, parts);
+  return { bareme, tresorerie, resultatFiscal, is, salaireNet, cotisRemuneration, cotisDividendes, dividendesBruts,
            dividendesSousSeuil, dividendesAuDela, psDividendes, irForfaitaire, dividendesImp, dividendesNets, ...perso };
 }
 
 // Rémunération qui donne le meilleur net, en PFU ou au barème, parmi celles que la société peut financer.
 // Le net n'est pas régulier (tranches, décote, minimum de cotisations) : balayage, puis trois passes plus fines.
-export function calcEurlIS_optimal(ca: number, charges: number, loyer: number, exonere: number, capital: number, autresRev: number, parts: Foyer) {
+export function calcEurlIS_optimal(ca: number, charges: number, loyer: number, exonere: number, capital: number, autresRev: number, parts: Foyer, puma: SituationPuma = {}) {
   const calcul = (remuneration: number) => {
-    const pfu    = calcEurlIS(ca, charges, loyer, exonere, remuneration, capital, autresRev, parts);
-    const bareme = calcEurlIS(ca, charges, loyer, exonere, remuneration, capital, autresRev, parts, true);
+    const pfu    = calcEurlIS(ca, charges, loyer, exonere, remuneration, capital, autresRev, parts, false, puma);
+    const bareme = calcEurlIS(ca, charges, loyer, exonere, remuneration, capital, autresRev, parts, true, puma);
     return bareme.disponible > pfu.disponible ? bareme : pfu;
   };
-  const max = Math.max(0, ca - charges - loyer - exonere) / (1 + TNS_SUR_NET);
+  const financable = Math.max(0, ca - charges - loyer - exonere);
+  const max = Math.max(0, financable - cotisationsTNS(financable).total);
   let meilleure = calcul(0);
   const essayer = (remuneration: number) => {
     const r = calcul(Math.min(max, Math.max(0, remuneration)));

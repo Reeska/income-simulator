@@ -19,6 +19,37 @@ export const TRANCHES: { min: number; max: number; taux: number }[] = [
 // Source : Urssaf, 24,6 % en 2025 → 25,6 % au 1er janvier 2026
 export const COTIS_MICRO = 0.256;
 
+// Plafond annuel de la Sécurité sociale 2026 (arrêté du 22/12/2025)
+export const PASS = 48060;
+
+// Cotisations d'un indépendant (gérant d'EURL), commerçant ou libéral non réglementé, taux 2026.
+// Assiette : revenu avant cotisations, moins un abattement de 26 % (au moins 1,76 % et au plus 130 % du plafond).
+// Sources : Urssaf, « Taux de cotisations - Artisan, commerçant et profession libérale non réglementée » ;
+// relevé sur https://www.sodecc.fr/tableau-des-cotisations-sociales-dues-par-les-travailleurs-independants-annee-2026-2/
+// et https://www.lecoindesentrepreneurs.fr/cotisations-sociales-independants-changements-2026/
+// Les seuils sont en nombre de plafonds de la Sécurité sociale (PASS).
+export const COTIS_TNS = {
+  abattement: { taux: 0.26, min: 0.0176, max: 1.3 },
+  // Maladie-maternité : [assiette, taux appliqué à toute l'assiette], progressif entre deux points ; 6,5 % au-delà de 3 PASS
+  maladie: [[0.2, 0], [0.4, 0.015], [0.6, 0.04], [1.1, 0.065], [2, 0.077], [3, 0.085]] as [number, number][],
+  maladieAuDela: 0.065,
+  indemnites: { taux: 0.005, plafond: 5, plancher: 0.4 },
+  retraiteBase: { taux: 0.1787, auDela: 0.0072, plancher: 5409 }, // plancher : 450 heures de SMIC
+  retraiteComplementaire: { taux: 0.081, auDela: 0.091, plafond: 4 },
+  invalidite: { taux: 0.013, plancher: 0.115 },
+  allocationsFamiliales: [[1.1, 0], [1.4, 0.031]] as [number, number][],
+  csgDeductible: 0.068,
+  csgNonDeductible: 0.029, // CSG 2,4 % + CRDS 0,5 %
+  formation: 120,
+};
+
+// Cotisation subsidiaire maladie, dite « taxe PUMa » (CSS art. L380-2 et D380-1) :
+// 6,5 % × (revenus du capital − 50 % du PASS) × (1 − revenus d'activité / 20 % du PASS), capital retenu jusqu'à 8 PASS.
+// Le PASS est celui de l'année des revenus.
+// Sources : https://professions-liberales.org/prevoyance/cotisation-subsidiaire-maladie/
+// et https://www.dougs.fr/blog/taxe-puma/
+export const PUMA = { taux: 0.065, abattement: 0.5 * PASS, seuilActivite: 0.2 * PASS, plafond: 8 * PASS };
+
 // Cotisations minimales annuelles d'un indépendant (gérant d'EURL), commerçant ou libéral non réglementé en métropole :
 // indemnités journalières 96 € + retraite de base 967 € + invalidité-décès 72 € + formation professionnelle 120 €
 // Source : https://www.urssaf.fr/accueil/outils-documentation/taux-baremes/taux-cotisations-ac-plnr.html (2026)
@@ -69,8 +100,6 @@ export const TITRES_PAR_AN = 18 * 11;
 // Mutuelle santé d'un indépendant seul, au mois : ordre de grandeur des moyennes de comparateurs (2026)
 export const MUTUELLE_FREELANCE = 80;
 
-// Plafond annuel de la Sécurité sociale 2026 (arrêté du 22/12/2025)
-export const PASS = 48060;
 // Sources : https://www.service-public.gouv.fr/particuliers/vosdroits/F2302 et, pour contrôle,
 // https://mon-entreprise.urssaf.fr/simulateurs/salaire-brut-net
 export const COTIS_SALARIE = {

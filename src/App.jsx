@@ -1,14 +1,14 @@
 import { useState, useMemo, useRef } from "react";
 import "./App.css";
 import {
-  TAUX_PS_PRO, TAUX_PS_PATRI, TAUX_PS_FONCIER, partsFoyer, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, PFU, SEUIL_DIVIDENDES_TNS, COTIS_MIN_TNS,
+  TAUX_PS_PRO, TAUX_PS_PATRI, TAUX_PS_FONCIER, partsFoyer, COTIS_MICRO, PLAFOND_MICRO, PLAFOND_CESU, PFU, PUMA, SEUIL_DIVIDENDES_TNS, COTIS_MIN_TNS,
 } from "./lib/calculs";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2027";
 import { fmt, pctFr } from "./lib/format";
 import { construireColonnes, synthetiser, nomColonne, netTousRevenus, noteRemuneration } from "./lib/colonnes";
 import { HYPOTHESES } from "./lib/hypotheses";
 import { simuler, motifExclusion, meilleur } from "./lib/simulation";
-import { TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET } from "./lib/calculs";
+import { TAUX_PATRONAL, TAUX_SALARIAL } from "./lib/calculs";
 import { chargerParams, ecrire } from "./lib/storage";
 import {
   Tooltip, Synthese, SyntheseMini, SyntheseCollee, Classement, CardHead, DetailMobile, Field, NumInput, EcartCell, MOTIFS, AlertePlafond, AlerteTresorerie, HYPOTHESE_PS0,
@@ -16,6 +16,7 @@ import {
 import { lignesDetail, infobulle } from "./components/lignes.js";
 import Entete from "./components/Entete.jsx";
 import ChoixFoyer from "./components/ChoixFoyer.jsx";
+import ChoixPuma from "./components/ChoixPuma.jsx";
 import Pied from "./components/Pied.jsx";
 import Reinitialiser from "./components/Reinitialiser.jsx";
 import Partager from "./components/Partager.jsx";
@@ -39,6 +40,8 @@ export default function Simulator() {
   const [capital, setCapital]  = useState(init.capital);
   const [autresRev, setAutres] = useState(init.autresRev);
   const [revEtrangers, setEtrangers] = useState(init.revEtrangers);
+  const [revActivite, setActivite] = useState(init.revActivite);
+  const [exonerePuma, setExonerePuma] = useState(init.exonerePuma);
   const [cesu, setCesu]        = useState(init.cesu);
   const [parts, setParts]      = useState(init.parts);
   const [enfants, setEnfants]  = useState(init.enfants);
@@ -65,8 +68,8 @@ export default function Simulator() {
   const updateJours = v => { setJours(v); ecrire("jours", v); if (tjm > 0 && v > 0) { const newCa = tjm * v; setCa(newCa); ecrire("ca", newCa); } };
 
   const sim = useMemo(
-    () => simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, revEtrangers, parts, situation, alterneSeule, tauxPS, convention, frais, depassementPonctuel, remunGerant, capital }),
-    [ca, charges, loyer, cesu, salaireBrut, autresRev, revEtrangers, parts, situation, alterneSeule, tauxPS, convention, frais, depassementPonctuel, remunGerant, capital],
+    () => simuler({ ca, charges, loyer, cesu, salaireBrut, autresRev, revEtrangers, parts, situation, alterneSeule, tauxPS, convention, frais, depassementPonctuel, remunGerant, capital, revActivite, exonerePuma }),
+    [ca, charges, loyer, cesu, salaireBrut, autresRev, revEtrangers, parts, situation, alterneSeule, tauxPS, convention, frais, depassementPonctuel, remunGerant, capital, revActivite, exonerePuma],
   );
   const {
     foyer, cesuSaisi, depasseCesu, micro,
@@ -78,6 +81,7 @@ export default function Simulator() {
   const cols = useMemo(() => construireColonnes(sim, { charges, salaireBrut, tauxPS }), [sim, charges, salaireBrut, tauxPS]);
   // Même règle que la colonne : rien si le scénario est hors classement
   const noteEurlIS = noteRemuneration(cols.find(c => c.key === "eurlIS"));
+  const pumaComptee = cols.filter(c => c.r.taxePuma > 0 && !motifExclusion(c.r));
   const synthese = useMemo(() => synthetiser(cols), [cols]);
   const principal = synthese.gagnant;       // référence de la ligne « vs meilleur »
 
@@ -169,6 +173,11 @@ export default function Simulator() {
                   onChange={update(setEtrangers, "etrangers")}
                 />
               </details>
+              <details className="parts-manuel" open={init.revActivite > 0 || init.exonerePuma || undefined}>
+                <summary>Taxe PUMa : autres revenus d'activité</summary>
+                <ChoixPuma activite={revActivite} exonere={exonerePuma} onActivite={update(setActivite, "activite")}
+                  onExonere={v => { setExonerePuma(v); ecrire("exonerePuma", v ? "oui" : "non"); }} />
+              </details>
               <ChoixFoyer situation={situation} enfants={enfants} alternes={alternes} parts={parts}
                 onFoyer={majFoyer} onParts={p => { setParts(p); ecrire("parts", p); }} />
                 </div>
@@ -195,7 +204,7 @@ export default function Simulator() {
 
               <Field
                 label="Rémunération nette du gérant (EURL à l'IS)"
-                hint={`Laissez vide : le simulateur choisit celle qui donne le meilleur net. Nette de cotisations, qui s'ajoutent (~${pctFr(TNS_SUR_NET)})`}
+                hint={`Laissez vide : le simulateur choisit celle qui donne le meilleur net. Nette de cotisations, qui s'ajoutent`}
                 value={remunMois}
                 optionnel
                 placeholder="Automatique"
@@ -311,6 +320,15 @@ export default function Simulator() {
             <Classement cols={cols} synthese={synthese} />
           </section>
 
+          {(pumaComptee.length > 0 || sim.sasu.pumaEventuelle > 0) && (
+            <div className="info-note">
+              <strong>Taxe PUMa</strong> : elle vise les revenus du capital quand les revenus d'activité n'atteignent pas {fmt(PUMA.seuilActivite)} par an.
+              {pumaComptee.length > 0 && <> Déduite ici en {pumaComptee.map(c => `${c.label} (${fmt(c.r.taxePuma)})`).join(" et ")}.</>}
+              {sim.sasu.pumaEventuelle > 0 && <> En SASU IR, son application est incertaine : jusqu'à {fmt(sim.sasu.pumaEventuelle)}, <strong>non déduits</strong> du net.</>}
+              {" "}Un autre revenu d'activité ou celui d'un conjoint marié ou pacsé peut la supprimer : voir « Foyer fiscal ».
+            </div>
+          )}
+
           {revEtrangers > 0 && (
             <div className="info-note">
               Vos revenus étrangers ({fmt(revEtrangers)}) augmentent le <strong>taux</strong> d'imposition sans être imposés en France, au titre du crédit d'impôt égal à l'impôt français. Le net affiché ne les inclut pas.
@@ -406,8 +424,8 @@ export default function Simulator() {
             Simulation indicative — barème IR {ANNEE_IMPOSITION} (revenus {ANNEE_REVENUS}).<br />
             L'IR déduit est le supplément d'impôt dû à l'activité, au-delà de celui des autres revenus du foyer.<br />
             <strong>SASU IR</strong> : assimilé salarié, ~{pctFr(TAUX_PATRONAL)} patronales, ~{pctFr(TAUX_SALARIAL)} salariales, abattement 10% frais pros sur salaire.<br />
-            <strong>EURL IR</strong> : gérant TNS, cotisations ~{pctFr(TNS_SUR_NET)} de la rémunération nette, pas d'abattement 10%.<br />
-            <strong>EURL IR et IS</strong> : cotisations d'au moins {fmt(COTIS_MIN_TNS)} par an.<br />
+            <strong>EURL IR</strong> : gérant TNS, pas d'abattement 10%.<br />
+            <strong>EURL IR et IS</strong> : cotisations par tranches aux taux Urssaf, d'au moins {fmt(COTIS_MIN_TNS)} par an.<br />
             <strong>EURL IS</strong> : rémunération du gérant (choisie automatiquement si rien n'est saisi) et cotisations déductibles, abattement 10%, IS comme en SASU, dividendes au-delà de {pctFr(SEUIL_DIVIDENDES_TNS)} du capital soumis aux cotisations TNS, PFU ou barème selon le plus favorable.<br />
             <strong>Micro BNC</strong> : abattement forfaitaire 34%, cotisations URSSAF ~{pctFr(COTIS_MICRO)} du CA, plafond {fmt(PLAFOND_MICRO)}/an.<br />
             <strong>SASU IS</strong> : salaire déductible, IS 15% jusqu'à 42 500 € puis 25%, dividendes soumis à la flat tax {pctFr(PFU)} (PFU 2026) ou au barème selon le plus favorable. Hypothèse : résultat après IS distribué en totalité.<br />

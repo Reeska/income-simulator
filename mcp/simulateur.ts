@@ -1,7 +1,7 @@
 // Logique des outils MCP : valide la saisie, appelle src/lib et met le résultat en forme.
 // Aucune règle fiscale ici, et rien qui dépende du transport (stdio aujourd'hui, HTTP ensuite).
 import { z } from "zod";
-import { partsFoyer, PLAFOND_CESU, PLAFOND_MICRO, TAUX_PS_PATRI, TAUX_PS_PRO } from "../src/lib/calculs";
+import { partsFoyer, PLAFOND_CESU, PLAFOND_MICRO, PUMA, TAUX_PS_PATRI, TAUX_PS_PRO } from "../src/lib/calculs";
 import { ANNEE_IMPOSITION, ANNEE_REVENUS } from "../src/lib/bareme2027";
 import { construireColonnes, synthetiser, nomColonne, netTousRevenus } from "../src/lib/colonnes";
 import type { Colonne } from "../src/lib/colonnes";
@@ -26,6 +26,8 @@ const champs = {
   cesuMensuel: montant(1e6, `CESU préfinancés en euros PAR MOIS (exonérés jusqu'à ${PLAFOND_CESU} € par an)`),
   autresRevenusAnnuels: montant(1e8, "Autres revenus imposables du foyer, en euros PAR AN et APRÈS abattement, comme le « revenu net imposable » de l'avis d'impôt. Pour un salaire connu par la fiche de paie, retirer d'abord l'abattement de 10 % : 30 000 € de salaire net imposable donnent 27 000"),
   revenusEtrangersAnnuels: montant(1e8, "Cas particulier : revenus du foyer imposés à l'étranger et ouvrant droit à un crédit d'impôt égal à l'impôt français (ex. quote-part de bénéfices d'une LLP britannique imposée au Royaume-Uni), en euros PAR AN, avant impôt étranger. Ils relèvent le taux sans être imposés en France. Ne pas y mettre de dividendes, ni les répéter dans autresRevenusAnnuels"),
+  autresRevenusActiviteAnnuels: montant(1e8, `Revenus d'activité de la personne perçus en France EN DEHORS de la société simulée (salaire net, micro-entreprise…), en euros PAR AN. Ne servent qu'à la taxe PUMa, qui disparaît à partir de ${Math.round(PUMA.seuilActivite)} € ; les compter AUSSI, après abattement, dans autresRevenusAnnuels pour l'impôt. Ne pas y mettre ceux du conjoint`),
+  exonerationTaxePuma: z.boolean().default(false).describe(`true si le conjoint marié ou pacsé (pas un concubin) a plus de ${Math.round(PUMA.seuilActivite)} € de revenus d'activité par an, ou si la personne ou ce conjoint perçoit une retraite, une rente ou du chômage`),
   situation: z.enum(SITUATIONS).default("seul").describe("seul, couple ou isole (parent isolé)"),
   enfants: z.number().int().min(0).max(10).default(0).describe("Enfants à charge"),
   enfantsAlternes: z.number().int().min(0).max(10).default(0).describe("Parmi les enfants, ceux en résidence alternée"),
@@ -85,6 +87,8 @@ const euros = (n: number) => Math.round(n);
 const ALERTE_PS0 = "SASU IR PS 0 % : position contestée par l'administration, qui applique 18,6 % au président non rémunéré. À ce taux, ni le loyer ni les frais d'occupation ne sont comptés en SASU IR. Le dire avec ce résultat.";
 const ALERTE_CESU = `CESU au-delà du plafond : ${PLAFOND_CESU} € par an retenus.`;
 const ALERTE_REMUN_AUTO = "EURL IS : la rémunération du gérant n'a pas été donnée, elle est choisie automatiquement pour donner le meilleur net, sans tenir compte des droits à la retraite. Le dire avec ce résultat, avec son montant.";
+const ALERTE_PUMA = "Taxe PUMa déduite pour au moins un statut (detail.taxePuma), faute de revenus d'activité suffisants. Demander à la personne si elle a d'autres revenus d'activité en France, un conjoint marié ou pacsé qui travaille, une retraite ou du chômage : la taxe peut alors disparaître.";
+const ALERTE_PUMA_SASU_IR = "SASU IR : la taxe PUMa pourrait aussi être due (detail.taxePumaPossible). Son application au bénéfice d'une SASU à l'IR est incertaine : elle n'est pas déduite du net. Le dire avec ce résultat.";
 const AVERTISSEMENT = "Simulation indicative, qui ne remplace pas l'avis d'un expert-comptable.";
 export const SITE = "https://tedori.reeska.dev";
 const BAREME = { anneeImposition: ANNEE_IMPOSITION, anneeRevenus: ANNEE_REVENUS };
@@ -100,7 +104,8 @@ function saisieDe(s: Omit<Situation, "chiffreAffairesAnnuel" | "depassementPonct
   return {
     charges: s.chargesMensuelles * 12, loyer: s.loyerMensuel, frais: s.fraisOccupationMensuels, cesu: s.cesuMensuel,
     salaireBrut: s.salaireBrutMensuel * 12,
-    remunGerant: s.remunerationGerantMensuelle === undefined ? null : s.remunerationGerantMensuelle * 12, capital: s.capitalEtCompteCourant, autresRev: s.autresRevenusAnnuels, revEtrangers: s.revenusEtrangersAnnuels, parts, situation: s.situation,
+    remunGerant: s.remunerationGerantMensuelle === undefined ? null : s.remunerationGerantMensuelle * 12, capital: s.capitalEtCompteCourant, autresRev: s.autresRevenusAnnuels, revEtrangers: s.revenusEtrangersAnnuels,
+    revActivite: s.autresRevenusActiviteAnnuels, exonerePuma: s.exonerationTaxePuma, parts, situation: s.situation,
     alterneSeule: s.enfants > 0 && s.enfantsAlternes === s.enfants,
     tauxPS: s.tauxPrelevementsSociaux, convention,
   };
@@ -127,6 +132,10 @@ function calculer(s: Situation) {
   if (s.revenusEtrangersAnnuels > 0) {
     alertes.push("Revenus étrangers au taux effectif : ils ne sont ni imposés en France ni comptés dans les nets affichés. Cela suppose un crédit d'impôt égal à l'impôt français, à confirmer selon la convention fiscale et la nature du revenu. Prélèvements sociaux sur ces revenus non modélisés.");
   }
+  const puma = Math.max(0, ...cols.map(c => c.r.taxePuma ?? 0));
+  if (puma > 0) alertes.push(ALERTE_PUMA);
+  const eventuelle = cols.find(c => c.key === "sasu")?.r.pumaEventuelle ?? 0;
+  if (eventuelle > 0) alertes.push(ALERTE_PUMA_SASU_IR);
   if (!meilleur) {
     alertes.push(
       s.chiffreAffairesAnnuel <= 0 ? "Chiffre d'affaires nul : aucun scénario à classer."
@@ -161,6 +170,8 @@ function statut(c: Colonne, meilleur: Colonne | null, classes: Colonne[], s: Sit
       prelevementsSociaux: euros(c.psBnc + (c.r.psFoncier ?? 0)),
       impotSurLesSocietes: c.is ? euros(c.is.total) : 0,
       taxationDividendes: c.dividendes ? euros(c.dividendes.total) : 0,
+      taxePuma: euros(c.r.taxePuma ?? 0),
+      ...(c.r.pumaEventuelle ? { taxePumaPossible: euros(c.r.pumaEventuelle) } : {}),
       recuHorsSalaire: euros(c.recus.total),
       salaireNet: c.salaireNet === null ? null : euros(c.salaireNet),
       ...(c.remunerationAuto === undefined ? {} : { remunerationAutomatique: true }),
@@ -178,6 +189,7 @@ function lienDe(site: string, s: Situation, tjm: number, jours: number, parts: n
     salMois: s.salaireBrutMensuel, remunMois: s.remunerationGerantMensuelle ?? "auto", capital: s.capitalEtCompteCourant, autres: s.autresRevenusAnnuels, etrangers: s.revenusEtrangersAnnuels,
     situation: s.situation, enfants: s.enfants, alternes: s.enfantsAlternes, parts, convention,
     tauxPS: s.tauxPrelevementsSociaux, depassementPonctuel: s.depassementPonctuel ? "oui" : "non",
+    activite: s.autresRevenusActiviteAnnuels, exonerePuma: s.exonerationTaxePuma ? "oui" : "non",
   });
 }
 
@@ -301,6 +313,8 @@ export function outilTjmEquivalent(s: z.output<typeof schemaTjmEquivalent>) {
   if (saisie.charges === 0) alertes.push("Aucune charge professionnelle comptée (comptable, assurance, matériel) : le TJM est un minimum.");
   if (saisie.cesu * 12 > PLAFOND_CESU) alertes.push(ALERTE_CESU);
   if (lignes.some(l => l.colonne?.remunerationAuto !== undefined)) alertes.push(ALERTE_REMUN_AUTO);
+  if (lignes.some(l => (l.colonne?.r.taxePuma ?? 0) > 0)) alertes.push("Taxe PUMa comptée pour au moins un statut, faute de revenus d'activité suffisants : demander si la personne a d'autres revenus d'activité en France, un conjoint marié ou pacsé qui travaille, une retraite ou du chômage.");
+  if (lignes.some(l => (l.colonne?.r.pumaEventuelle ?? 0) > 0)) alertes.push("SASU IR : la taxe PUMa pourrait aussi être due, ce qui est incertain ; elle n'est pas comptée dans le TJM.");
   if (s.tauxPrelevementsSociaux === 0) alertes.push(ALERTE_PS0);
   if (saisie.autresRev > 0) alertes.push("autresRevenusAnnuels ne doit pas contenir le salaire comparé.");
   if (s.tauxPrelevementsSociaux === TAUX_PS_PRO && s.salaireBrutMensuel === 0) {

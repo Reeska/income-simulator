@@ -148,6 +148,7 @@ export function detailFreelance(c: Colonne, ca: number, charges: number) {
     { label: "Impôt sur les sociétés", montant: c.is?.total ?? 0 },
     { label: c.dividendes?.libelle ?? "Dividendes", montant: c.dividendes?.total ?? 0 },
     { label: "Impôt sur le revenu", montant: c.r.ir },
+    { label: "Taxe PUMa", montant: c.r.taxePuma ?? 0 },
     { label: "Prélèvements sociaux sur le loyer", montant: c.r.psFoncier ?? 0 },
   ];
   return { ca, retraits: retraits.filter(l => l.montant > 0.5), net: c.comparable };
