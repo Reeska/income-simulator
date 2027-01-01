@@ -11,6 +11,7 @@ import { CardHead, Field } from "./ui.jsx";
 import Entete from "./Entete.jsx";
 import ChoixFoyer from "./ChoixFoyer.jsx";
 import EquivalentCdi from "./EquivalentCdi.jsx";
+import ChoixPuma from "./ChoixPuma.jsx";
 import Pied from "./Pied.jsx";
 import Reinitialiser from "./Reinitialiser.jsx";
 import Partager from "./Partager.jsx";
@@ -35,15 +36,16 @@ export default function PageCdi() {
   const jours = p.cdiJours < 0 ? joursCalcules : p.cdiJours;
 
   const saisie = useMemo(() => ({
-    charges: p.chargesMois * 12, loyer: p.loyer, frais: p.frais, cesu: p.cesu, salaireBrut: p.salaireMois * 12,
+    charges: p.chargesMois * 12, loyer: p.loyer, frais: p.frais, cesu: p.cesu, salaireBrut: p.salaireMois === null ? null : p.salaireMois * 12,
     remunGerant: p.remunMois === null ? null : p.remunMois * 12, capital: p.capital,
     autresRev: p.autresRev, revEtrangers: p.revEtrangers, parts: p.parts, situation: p.situation,
     alterneSeule: p.enfants > 0 && p.alternes === p.enfants, tauxPS: p.tauxPS, convention: p.convention,
+    revActivite: p.revActivite, exonerePuma: p.exonerePuma,
   }), [p]);
 
   // Ouverte d'emblée si une option pèse déjà sur le résultat (saisie dans le simulateur) : rien n'est compté à l'insu du visiteur
   const [avanceOuvert] = useState(() => (p.convention === "loyer" && p.loyer > 0) || (p.convention === "gratuite" && p.frais > 0)
-    || p.cesu > 0 || p.salaireMois > 0 || p.remunMois !== null || p.capital !== CAPITAL_PAR_DEFAUT || p.revEtrangers > 0);
+    || p.cesu > 0 || p.salaireMois !== null || p.remunMois !== null || p.capital !== CAPITAL_PAR_DEFAUT || p.revEtrangers > 0 || p.revActivite > 0 || p.exonerePuma);
 
   return (
     <div className="app">
@@ -119,11 +121,14 @@ export default function PageCdi() {
                     Le plafond annuel de {fmt(PLAFOND_CESU)} est dépassé : l'excédent ({fmt(p.cesu * 12 - PLAFOND_CESU)}) n'est pas pris en compte.
                   </p>
                 )}
-                <Field label="Salaire brut du président" hint="SASU uniquement" value={p.salaireMois} suffix="€ / mois" placeholder="ex. 2000" onChange={maj("salaireMois", "salMois")} />
+                <Field label="Salaire brut du président" hint="SASU uniquement · laissez vide : choisi automatiquement en SASU à l'IS, aucun en SASU à l'IR" value={p.salaireMois} optionnel suffix="€ / mois" placeholder="Automatique"
+                  onChange={v => { setP(x => ({ ...x, salaireMois: v })); ecrire("salMois", v ?? "auto", STORE); }} />
                 <Field label="Rémunération nette du gérant" hint="EURL à l'IS uniquement. Laissez vide : elle est choisie automatiquement pour le meilleur net" value={p.remunMois} optionnel suffix="€ / mois" placeholder="Automatique"
                   onChange={v => { setP(x => ({ ...x, remunMois: v })); ecrire("remunMois", v ?? "auto", STORE); }} />
                 <Field label="Capital et compte courant" hint="EURL à l'IS : capital social, primes d'émission et compte courant d'associé" value={capitalSaisi ? p.capital : 0} placeholder={capitalSaisi ? "0" : `${CAPITAL_PAR_DEFAUT} par défaut`} onChange={v => { setCapitalSaisi(true); maj("capital")(v); }} />
                 <Field label="Revenus étrangers au taux effectif" hint="Cas particulier : revenus ouvrant droit à un crédit d'impôt égal à l'impôt français" value={p.revEtrangers} suffix="€ / an" onChange={maj("revEtrangers", "etrangers")} />
+                <ChoixPuma activite={p.revActivite} exonere={p.exonerePuma} onActivite={maj("revActivite", "activite")}
+                  onExonere={v => { setP(x => ({ ...x, exonerePuma: v })); ecrire("exonerePuma", v ? "oui" : "non", STORE); }} />
                 <div className="parts-field">
                   <span className="field-label" id="lbl-ps">Prélèvements sociaux en SASU IR</span>
                   <div className="parts-btns" role="group" aria-labelledby="lbl-ps">

@@ -14,10 +14,10 @@ type Stockage = Pick<Storage, "getItem" | "setItem"> | null;
 
 // [min, max] pour les nombres ; liste pour les valeurs énumérées
 const REGLES: Record<string, readonly [number, number] | readonly string[]> = {
-  tjm: [0, 100000], jours: [0, 366], ca: [0, 1e8], charges: [0, 1e8], chargesMois: [0, 1e7], salMois: [0, 1e7], remunMois: [0, 1e7], capital: [0, 1e8], loyer: [0, 1e6],
+  tjm: [0, 100000], jours: [0, 366], ca: [0, 1e8], charges: [0, 1e8], chargesMois: [0, 1e7], salMois: [0, 1e7], remunMois: [0, 1e7], capital: [0, 1e8], loyer: [0, 1e6], activite: [0, 1e8],
   sal: [0, 1e8], autres: [0, 1e8], etrangers: [0, 1e8], cesu: [0, 1e6], frais: [0, 1e6], parts: [1, 10], enfants: [0, 10], alternes: [0, 10], tauxPS: [0, 0.3],
   cdiRtt: [0, 100], cdiConges: [0, 100], cdiJours: [0, 366], cdiBrut: [0, 1e6], cdiAutresAvantages: [0, 1e5], cdiPrime: [0, 100], cdiTitreValeur: [0, 50], cdiTitrePart: [0.5, 0.6], cdiMutuelle: [0, 2000], cdiInteressement: [0, 1e5],
-  situation: SITUATIONS, convention: CONVENTIONS, depassementPonctuel: ["oui", "non"],
+  situation: SITUATIONS, convention: CONVENTIONS, depassementPonctuel: ["oui", "non"], exonerePuma: ["oui", "non"],
 };
 
 function stockage(): Stockage {
@@ -55,20 +55,20 @@ export function stockageSalaire(base: Stockage = stockage()): Stockage {
 // au serveur), zéros compris, pour qu'aucune valeur d'exemple ou ancienne saisie ne fausse la comparaison
 const CLES_DU_LIEN = [
   "tjm", "jours", "ca", "chargesMois", "loyer", "frais", "cesu", "salMois", "remunMois", "capital", "autres", "etrangers",
-  "situation", "enfants", "alternes", "parts", "convention", "tauxPS", "depassementPonctuel",
+  "situation", "enfants", "alternes", "parts", "convention", "tauxPS", "depassementPonctuel", "activite", "exonerePuma",
 ] as const;
 type ValeursDuLien = Record<(typeof CLES_DU_LIEN)[number], number | string>;
 const ORIGINE = "salaire";
 
 export function lienSimulateur(
-  p: Pick<ReturnType<typeof chargerParams>, "chargesMois" | "loyer" | "frais" | "cesu" | "salaireMois" | "remunMois" | "capital" | "autresRev" | "revEtrangers" | "situation" | "enfants" | "alternes" | "parts" | "convention" | "tauxPS">,
+  p: Pick<ReturnType<typeof chargerParams>, "chargesMois" | "loyer" | "frais" | "cesu" | "salaireMois" | "remunMois" | "capital" | "autresRev" | "revEtrangers" | "situation" | "enfants" | "alternes" | "parts" | "convention" | "tauxPS" | "revActivite" | "exonerePuma">,
   tjm: number, jours: number,
 ): string {
   const valeurs: ValeursDuLien = {
     tjm, jours, ca: tjm * jours, chargesMois: p.chargesMois, loyer: p.loyer, frais: p.frais, cesu: p.cesu,
-    salMois: p.salaireMois, remunMois: p.remunMois ?? "auto", capital: p.capital, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
+    salMois: p.salaireMois ?? "auto", remunMois: p.remunMois ?? "auto", capital: p.capital, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
     enfants: p.enfants, alternes: p.alternes, parts: p.parts, convention: p.convention, tauxPS: p.tauxPS,
-    depassementPonctuel: "non",
+    depassementPonctuel: "non", activite: p.revActivite, exonerePuma: p.exonerePuma ? "oui" : "non",
   };
   return `depuis-tjm.html#${new URLSearchParams([["depuis", ORIGINE], ...CLES_DU_LIEN.map(c => [c, String(valeurs[c])])])}`;
 }
@@ -124,7 +124,9 @@ export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMP
     loyer:       lire("loyer", defaut.loyer, store),
     frais:       lire("frais", 0, store),
     // Salaire saisi au mois depuis 12/2026 : l'ancienne valeur annuelle (clé "sal") est reprise ÷ 12
-    salaireMois: lire("salMois", Math.round(lire("sal", 0, store) / 12 * 100) / 100, store),
+    // null : pas de montant saisi (ou « auto »), aucun salaire en SASU IR, choisi automatiquement en SASU IS
+    salaireMois: store?.getItem(PREFIX + "salMois") === "auto" ? null : ((v: number) => (v < 0 ? null : v))(
+      lire("salMois", ((ancien: number) => (ancien < 0 ? -1 : Math.round(ancien / 12 * 100) / 100))(lire("sal", -1, store)), store)),
     // EURL à l'IS : rémunération nette du gérant au mois ; capital, primes et compte courant
     // null : pas de montant saisi (ou « auto » dans un lien), le simulateur choisit
     remunMois:   ((v: number) => (v < 0 ? null : v))(lire("remunMois", -1, store)),
@@ -143,6 +145,9 @@ export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMP
     cdiInteressement: lire("cdiInteressement", 0, store), // à l'année
     autresRev:   lire("autres", 0, store),
     revEtrangers: lire("etrangers", 0, store),
+    // Taxe PUMa : autres revenus d'activité à l'année, et cas d'exonération
+    revActivite: lire("activite", 0, store),
+    exonerePuma: lire("exonerePuma", "non", store) === "oui",
     cesu:        lire("cesu", defaut.cesu, store),
     situation,
     enfants,

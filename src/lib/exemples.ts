@@ -12,19 +12,19 @@ export const EXEMPLE_SALAIRE = { brut: 50000, jours: JOURS_OUVRES - JOURS_CONGES
 
 // Personne seule, sans autre revenu ni option de société
 const foyerSeul = (chargesMois: number): Omit<Saisie, "ca"> => ({
-  charges: chargesMois * 12, loyer: 0, cesu: 0, salaireBrut: 0, autresRev: 0, parts: 1,
+  charges: chargesMois * 12, loyer: 0, cesu: 0, salaireBrut: null, autresRev: 0, parts: 1,
   situation: "seul", tauxPS: TAUX_PS_PATRI, convention: "aucune", capital: CAPITAL_PAR_DEFAUT,
 });
 
 export function exempleTjm({ tjm, jours, chargesMois } = EXEMPLE_TJM) {
   const saisie: Saisie = { ...foyerSeul(chargesMois), ca: tjm * jours };
-  const cols = construireColonnes(simuler(saisie), { charges: saisie.charges, salaireBrut: 0, tauxPS: saisie.tauxPS });
+  const cols = construireColonnes(simuler(saisie), { charges: saisie.charges, tauxPS: saisie.tauxPS });
   const meilleur = synthetiser(cols).gagnant;
   // Les exclus sont signalés sans net
   const classables = cols.filter(c => !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
   const statuts = [...classables, ...cols.filter(c => motifExclusion(c.r))].map(c => ({
     key: c.key, nom: c.label, exclu: motifExclusion(c.r), net: motifExclusion(c.r) ? null : Math.round(c.comparable),
-    remunerationAuto: c.remunerationAuto !== undefined,
+    noteAuto: c.salaireAuto !== undefined ? "salaire auto" : c.remunerationAuto !== undefined ? "rémunération auto" : null,
   }));
   const suivant = classables.find(c => c !== meilleur) ?? null;
   return {

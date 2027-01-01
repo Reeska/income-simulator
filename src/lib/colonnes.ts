@@ -1,8 +1,8 @@
 // Colonnes du tableau comparatif : chaque régime est ramené à la même structure,
 // que le tableau lit ligne par ligne (plus de cellules écrites à la main par colonne).
 import {
-  TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET, COTIS_MICRO, TAUX_PS_PATRI, PFU, PFU_IR,
-  COTIS_MIN_TNS, IS_PLAFOND, IS_TAUX_REDUIT, IS_TAUX_NORMAL, SEUIL_DIVIDENDES_TNS,
+  TAUX_PATRONAL, TAUX_SALARIAL, COTIS_MICRO, TAUX_PS_PATRI, PFU, PFU_IR,
+  IS_PLAFOND, IS_TAUX_REDUIT, IS_TAUX_NORMAL, SEUIL_DIVIDENDES_TNS,
 } from "./calculs";
 import type { Situation } from "./calculs";
 import { fmt, pctFr } from "./format";
@@ -21,7 +21,7 @@ export interface Colonne {
   // champs communs à tous les régimes
   r: {
     disponible: number; ir: number; irFoyer: number; irSansActivite: number; revenuFiscal: number; tmi: number;
-    psFoncier?: number; tresorerie?: number; depassePlafond?: boolean; depassementTolere?: boolean; sansActivite?: boolean;
+    psFoncier?: number; taxePuma?: number; horsBareme?: number; tresorerie?: number; depassePlafond?: boolean; depassementTolere?: boolean; sansActivite?: boolean;
   };
   // net comparable entre régimes : en micro, les charges d'exploitation sont payées sur le net
   comparable: number;
@@ -33,10 +33,11 @@ export interface Colonne {
   // versé par la société au dirigeant hors rémunération : loyer, frais d'occupation remboursés, CESU
   recus: Montant;
   remunerationAuto?: number;  // EURL à l'IS : rémunération annuelle choisie par le simulateur
+  salaireAuto?: number;       // SASU à l'IS : salaire brut annuel choisi par le simulateur
   salaireNet: number | null;  // null : régime sans salaire ni rémunération déductible (EURL à l'IR, micro)
 }
 
-interface Contexte { charges: number; salaireBrut: number; tauxPS: number }
+interface Contexte { charges: number; tauxPS: number }
 
 const moins = (n: number) => `− ${fmt(n)}`;
 
@@ -75,18 +76,32 @@ function impotSocietes({ is, resultatFiscal }: { is: number; resultatFiscal: num
   };
 }
 
+function cotisationsEurl({ cotisations: c }: Simulation["eurl"]): Montant {
+  if (!c) return { total: 0, lignes: null };
+  return {
+    total: c.total,
+    lignes: [
+      { label: "Retraite", value: moins(c.retraite), sub: true },
+      { label: "Maladie, indemnités journalières, invalidité", value: moins(c.sante), sub: true },
+      ...(c.famille > 0 ? [{ label: "Allocations familiales", value: moins(c.famille), sub: true }] : []),
+      ...(c.csg > 0 ? [{ label: "CSG-CRDS", value: moins(c.csg), sub: true }] : []),
+      { label: "Formation professionnelle", value: moins(c.formation), sub: true },
+      { label: "Cotisations TNS", value: moins(c.total), bold: true, red: true },
+    ],
+  };
+}
+
 function colonneEurlIS(r: Simulation["eurlIS"], recus: Montant, deductibles: number): Omit<Colonne, "comparable"> {
-  const cotisations = r.cotisRemuneration + r.cotisDividendes + r.cotisComplement;
+  const cotisations = r.cotisRemuneration + r.cotisDividendes;
   const seuil = `${pctFr(SEUIL_DIVIDENDES_TNS)} du capital`;
   return {
     key: "eurlIS", label: "EURL IS", sub: r.bareme ? "Barème 2OP" : "PFU", r,
-    chargesDeductibles: deductibles + r.salaireNet + r.cotisRemuneration + r.cotisComplement,
+    chargesDeductibles: deductibles + r.salaireNet + r.cotisRemuneration,
     cotisations: {
       total: cotisations,
       lignes: cotisations > 0 ? [
-        { label: `Sur la rémunération (${pctFr(TNS_SUR_NET)} du net)`, value: moins(r.cotisRemuneration), sub: true },
+        { label: r.salaireNet > 0 ? `Sur la rémunération (${pctFr(r.cotisRemuneration / r.salaireNet)} du net)` : "Minimum, sans rémunération", value: moins(r.cotisRemuneration), sub: true },
         { label: `Sur les dividendes au-delà de ${seuil}`, value: moins(r.cotisDividendes), sub: true },
-        ...(r.cotisComplement > 0 ? [{ label: `Complément jusqu'au minimum de ${fmt(COTIS_MIN_TNS)}`, value: moins(r.cotisComplement), sub: true }] : []),
         { label: "Total", value: moins(cotisations), bold: true, red: true },
       ] : null,
     },
@@ -111,8 +126,8 @@ function colonneEurlIS(r: Simulation["eurlIS"], recus: Montant, deductibles: num
 }
 
 export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
-  const { sasu, eurl, eurlIS, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, loyerSasu, fraisAnnuel, fraisSasu, cesuAnnuel } = sim;
-  const { charges, salaireBrut, tauxPS } = ctx;
+  const { sasu, eurl, eurlIS, micro, sasuIS, sasuIS_bareme, sasuIS_best, baremeGagne, loyerAnnuel, loyerSasu, fraisAnnuel, fraisSasu, cesuAnnuel, salaireAuto } = sim;
+  const { charges, tauxPS } = ctx;
 
   const dividendes = baremeGagne
     ? {
@@ -144,7 +159,7 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
       recus: recusDe(loyerSasu, fraisSasu, cesuAnnuel), salaireNet: sasu.salaireNet },
     { key: "eurl", label: "EURL IR", sub: "", r: eurl,
       chargesDeductibles: charges + loyerAnnuel + fraisAnnuel + cesuAnnuel,
-      cotisations: { total: eurl.cotisTNS, lignes: [{ label: eurl.auMinimum ? "Cotisations TNS minimales" : `Cotisations TNS (${pctFr(TNS_SUR_NET)} du net)`, value: moins(eurl.cotisTNS), bold: true, red: true }] },
+      cotisations: cotisationsEurl(eurl),
       psBnc: 0, is: null, dividendes: null,
       recus: recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), salaireNet: null },
     { key: "micro", label: "Micro BNC", sub: "", r: micro,
@@ -153,11 +168,12 @@ export function construireColonnes(sim: Simulation, ctx: Contexte): Colonne[] {
       psBnc: 0, is: null, dividendes: null,
       recus: recusDe(0, 0, 0), salaireNet: null },
     { key: "sasuIS", label: "SASU IS", sub: baremeGagne ? "Barème 2OP" : `PFU ${pctFr(PFU)}`, r: sasuIS_best,
-      chargesDeductibles: charges + loyerAnnuel + fraisAnnuel + cesuAnnuel + salaireBrut + sasuIS_best.cotisPatronales,
+      chargesDeductibles: charges + loyerAnnuel + fraisAnnuel + cesuAnnuel + sasuIS_best.salaireBrut + sasuIS_best.cotisPatronales,
       cotisations: cotisationsSalaire(sasuIS_best), psBnc: 0,
       is: impotSocietes(sasuIS_best),
       dividendes,
-      recus: recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), salaireNet: sasuIS_best.salaireNet },
+      recus: recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), salaireNet: sasuIS_best.salaireNet,
+      ...(salaireAuto && !motifExclusion(sasuIS_best) && { salaireAuto: sasuIS_best.salaireBrut }) },
     colonneEurlIS(eurlIS, recusDe(loyerAnnuel, fraisAnnuel, cesuAnnuel), charges + loyerAnnuel + fraisAnnuel + cesuAnnuel),
   ];
   return base.map(c => ({ ...c, comparable: netComparable(c.key, c.r.disponible, charges) }));
@@ -180,8 +196,9 @@ export interface Synthese {
 }
 
 // Dit qu'un montant n'a pas été saisi mais choisi par le simulateur
-export const noteRemuneration = (c: Pick<Colonne, "remunerationAuto">): string | null =>
-  c.remunerationAuto === undefined ? null : `Rémunération automatique : ${fmt(c.remunerationAuto / 12)} / mois`;
+export const noteRemuneration = (c: Pick<Colonne, "remunerationAuto" | "salaireAuto">): string | null =>
+  c.salaireAuto !== undefined ? `Salaire automatique : ${fmt(c.salaireAuto / 12)} brut / mois`
+    : c.remunerationAuto === undefined ? null : `Rémunération automatique : ${fmt(c.remunerationAuto / 12)} / mois`;
 
 export const nomColonne = (c: Pick<Colonne, "label" | "sub">): string => (c.sub ? `${c.label} ${c.sub}` : c.label);
 

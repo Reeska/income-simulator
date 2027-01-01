@@ -45,14 +45,16 @@ export function lignesDetail(cols, { ca, charges, autresRev, foyer, motifs }) {
     libelles.length > 0 && ligne("dividendes", libelles.length === 1 ? libelles[0] : "Prélèvements sur dividendes", c =>
       c.dividendes ? cellule(moins(c.dividendes.total), "red", c.dividendes.lignes, c.dividendes.total) : cellule(null)),
     ligne("ir", autresRev > 0 ? "IR dû à l'activité" : "Impôt sur le revenu (IR)", c =>
-      c.r.ir > 0 ? cellule(moins(c.r.ir), "red", irTranches(c.r.revenuFiscal, foyer, autresRev), c.r.ir) : cellule(null, "red")),
+      c.r.ir > 0 ? cellule(moins(c.r.ir), "red", irTranches(c.r.revenuFiscal, foyer, autresRev, c.r.horsBareme), c.r.ir) : cellule(null, "red")),
     autresRev > 0 && ligne("irAutres", "IR dû aux autres revenus (non déduit du net)", c =>
       c.r.irSansActivite > 0 ? cellule(moins(c.r.irSansActivite), "red", null, c.r.irSansActivite) : cellule(null, "red")),
     autresRev > 0 && ligne("irFoyer", "Impôt total du foyer (IR)", c => cellule(moins(c.r.irFoyer), "red", null, c.r.irFoyer)),
     cols.some(c => c.r.psFoncier > 0) && ligne("psFoncier", `PS sur revenus fonciers (${pctFr(TAUX_PS_FONCIER)})`, c =>
       c.r.psFoncier > 0 ? cellule(moins(c.r.psFoncier), "red", null, c.r.psFoncier) : cellule(null, "red")),
+    cols.some(c => c.r.taxePuma > 0) && ligne("puma", "Taxe PUMa", c =>
+      c.r.taxePuma > 0 ? cellule(moins(c.r.taxePuma), "red", null, c.r.taxePuma) : cellule(null, "red")),
     ligne("avantImpot", "Net avant impôt personnel", c => {
-      const net = c.r.disponible + c.r.ir + (c.psBnc || 0) + (c.r.psFoncier || 0);
+      const net = c.r.disponible + c.r.ir + (c.psBnc || 0) + (c.r.psFoncier || 0) + (c.r.taxePuma || 0);
       return cellule(fmt(net), undefined, null, net);
     }, { secondaire: true }),
     motifs.includes("tresorerie") && ligne("tresorerie", "Trésorerie société", (c, i) =>
