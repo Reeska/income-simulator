@@ -199,17 +199,23 @@ export function cotisationsTNS(revenu: number) {
   return { total, csgNonDeductible, sante: maladie + indemnites + invalidite, retraite, famille, csg, formation: t.formation };
 }
 
-// Cotisations qui s'ajoutent à une rémunération nette : le revenu avant cotisations qui la laisse, par dichotomie.
-// Sans rémunération, le minimum reste dû.
+// Cotisations qui s'ajoutent à une rémunération nette : le revenu avant cotisations R qui la laisse, R − cotisations(R) = net.
+// Méthode de la sécante (quelques essais au lieu d'une trentaine par dichotomie). Le dernier résultat est gardé :
+// le PFU et le barème demandent la même rémunération l'un après l'autre.
+let dernierNet = NaN;
+let dernier: ReturnType<typeof cotisationsTNS> & { revenu: number };
 function cotisationsSurNet(net: number) {
   if (net <= 0) return { revenu: 0, ...cotisationsTNS(0) };
-  let bas = net, haut = net + cotisationsTNS(0).total;
-  while (haut - cotisationsTNS(haut).total < net) haut *= 2;
-  while (haut - bas > 1e-7 * Math.max(1, haut / 1000)) {
-    const milieu = (bas + haut) / 2;
-    if (milieu - cotisationsTNS(milieu).total < net) bas = milieu; else haut = milieu;
+  if (net === dernierNet) return dernier;
+  let r0 = net, e0 = -cotisationsTNS(r0).total;          // écart : R − cotisations(R) − net
+  let r1 = r0 - e0, c1 = cotisationsTNS(r1), e1 = r1 - c1.total - net;
+  for (let i = 0; i < 50 && Math.abs(e1) > 1e-6; i++) {
+    const r2 = r1 - e1 * (r1 - r0) / (e1 - e0);
+    r0 = r1; e0 = e1; r1 = r2;
+    c1 = cotisationsTNS(r1); e1 = r1 - c1.total - net;
   }
-  return { revenu: haut, ...cotisationsTNS(haut) };
+  dernierNet = net;
+  return (dernier = { revenu: r1, ...c1 });
 }
 
 export function calcEurl(ca: number, charges: number, loyer: number, exonere: number, autresRev: number, parts: Foyer) {
@@ -381,18 +387,31 @@ export function calcEurlIS_optimal(ca: number, charges: number, loyer: number, e
   };
   const financable = Math.max(0, ca - charges - loyer - exonere);
   const max = Math.max(0, financable - cotisationsTNS(financable).total);
+  // Le net a plusieurs sommets (seuils d'impôt, de cotisations, de taxe PUMa) : une première passe les repère,
+  // puis on affine autour des deux plus hauts
+  type Calcul = ReturnType<typeof calcul>;
+  const mieux = (r: Calcul, m: Calcul) => r.tresorerie >= -0.005 && (m.tresorerie < -0.005 || r.disponible > m.disponible + 0.005);
+  const essayer = (remuneration: number) => calcul(Math.min(max, Math.max(0, remuneration)));
   let meilleure = calcul(0);
-  const essayer = (remuneration: number) => {
-    const r = calcul(Math.min(max, Math.max(0, remuneration)));
-    if (r.tresorerie >= -0.005 && (meilleure.tresorerie < -0.005 || r.disponible > meilleure.disponible + 0.005)) meilleure = r;
-  };
   if (max > 0) {
-    let pas = max / 100;
-    for (let i = 1; i <= 100; i++) essayer(i * pas);
-    for (let passe = 0; passe < 3; passe++) {
-      const centre = meilleure.salaireNet;
-      pas /= 10;
-      for (let i = -10; i <= 10; i++) essayer(centre + i * pas);
+    const pas0 = max / 40;
+    const grille = [meilleure, ...Array.from({ length: 40 }, (_, i) => essayer((i + 1) * pas0))];
+    const valeur = (r: Calcul) => r.tresorerie >= -0.005 ? r.disponible : -Infinity;
+    const sommets = grille
+      .filter((r, i) => valeur(r) >= valeur(grille[i - 1] ?? r) && valeur(r) >= valeur(grille[i + 1] ?? r))
+      .sort((x, y) => valeur(y) - valeur(x))
+      .slice(0, 2);
+    for (const sommet of sommets) {
+      let local = sommet, pas = pas0;
+      for (let passe = 0; passe < 3; passe++) {
+        const centre = local.salaireNet;
+        pas /= 10;
+        for (let i = -10; i <= 10; i++) {
+          const r = essayer(centre + i * pas);
+          if (mieux(r, local)) local = r;
+        }
+      }
+      if (mieux(local, meilleure)) meilleure = local;
     }
   }
   return meilleure;

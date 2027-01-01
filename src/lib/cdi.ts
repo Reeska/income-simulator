@@ -103,15 +103,30 @@ function resultat(saisie: SaisieEquivalent, ca: number, key: Regime) {
   return { sim, net, finance };
 }
 
-// Plus petit CA qui donne au moins le net visé avec une trésorerie positive, par dichotomie :
-// le net et la trésorerie croissent avec le CA dans tous les régimes.
+// Plus petit CA qui donne au moins le net visé avec une trésorerie positive : le net et la trésorerie croissent avec
+// le CA dans tous les régimes. On encadre, puis on vise le point où la droite entre les deux bornes atteint la cible
+// (variante « Illinois »), avec une coupe en deux dès que l'encadrement ne se resserre pas assez.
 export function caPourNet(saisie: SaisieEquivalent, cible: number, key: Regime, max = CA_MAX): number | null {
-  const atteint = (ca: number) => { const r = resultat(saisie, ca, key); return r.finance && r.net >= cible; };
-  if (!atteint(max)) return null;
-  let bas = 0, haut = max;
+  // écart au net visé ; null quand la société ne peut pas financer ce CA
+  const ecart = (ca: number) => { const r = resultat(saisie, ca, key); return r.finance ? r.net - cible : null; };
+  const atteint = (e: number | null) => e !== null && e >= 0;
+  let bas = 0, eBas = ecart(0), haut = Math.min(max, Math.max(10000, 2 * cible)), eHaut = ecart(haut);
+  if (atteint(eBas)) { eBas = null; } // comme avant : la recherche part de 0 sans le tester
+  while (!atteint(eHaut)) {
+    if (haut >= max) return null;
+    bas = haut; eBas = eHaut; haut = Math.min(max, haut * 4); eHaut = ecart(haut);
+  }
+  let cote = 0, largeurAvant = haut - bas, essais = 0;
   while (haut - bas > 0.5) {
-    const milieu = (bas + haut) / 2;
-    if (atteint(milieu)) haut = milieu; else bas = milieu;
+    let x = (bas + haut) / 2;
+    if (eBas !== null && eBas < 0 && eHaut! > eBas) {
+      const vise = bas - eBas * (haut - bas) / (eHaut! - eBas);
+      x = Math.min(haut - 0.2, Math.max(bas + 0.2, vise));
+    }
+    if (++essais % 4 === 0) { if (haut - bas > largeurAvant / 4) x = (bas + haut) / 2; largeurAvant = haut - bas; }
+    const e = ecart(x);
+    if (atteint(e)) { haut = x; eHaut = e; if (cote === 1 && eBas !== null) eBas /= 2; cote = 1; }
+    else { bas = x; eBas = e; if (cote === -1) eHaut! /= 2; cote = -1; }
   }
   return haut;
 }
