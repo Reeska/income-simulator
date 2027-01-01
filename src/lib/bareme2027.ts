@@ -2,8 +2,7 @@
 // Année simulée : impôt 2027 sur les revenus 2026.
 // Valeurs de la loi n° 2026-1330 du 30 décembre 2026 de finances pour 2027 (JO du 31/12/2026, art. 197 du CGI) :
 // https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000055398620
-// Relevées sur le texte adopté n° 413 de l'Assemblée nationale (18/12/2026), pas encore relues sur le texte du JO :
-// https://www.assemblee-nationale.fr/dyn/17/textes/l17t0413_texte-adopte-seance
+// Tranches, plafonds du quotient familial et montants de la décote relus sur le texte du JO (art. 2).
 export const ANNEE_REVENUS    = 2026;
 export const ANNEE_IMPOSITION = 2027;
 
