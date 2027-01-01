@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   calcIR, calcIRDetail, getTMI, calcIS, abattementFrais, partsFoyer, loyerImposable,
-  calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme, calcEurlIS,
+  calcSasu, calcEurl, calcMicro, calcSasuIS, calcSasuIS_bareme, calcEurlIS, calcEurlIS_optimal,
 } from "../src/lib/calculs";
 
 vi.mock("../src/lib/bareme2027", async original => ({
@@ -799,5 +799,44 @@ describe("cotisations minimales du gérant d'EURL", () => {
     expect(r.cotisDividendes).toBeGreaterThan(0);
     expect(r.cotisRemuneration + r.cotisDividendes + r.cotisComplement).toBeCloseTo(MIN, 6);
     expect(calcEurlIS(100000, 0, 0, 0, 24000, 1000, 0, 1).cotisComplement).toBe(0);
+  });
+});
+
+describe("rémunération automatique du gérant (EURL à l'IS)", () => {
+  const saisie = { ca: 106000, charges: 7200, loyer: 0, cesu: 0, salaireBrut: 0, autresRev: 0, parts: 1, tauxPS: 0.186, capital: 1000 };
+  const meilleurDe = r => Math.max(calcEurlIS(106000, 7200, 0, 0, r, 1000, 0, 1).disponible, calcEurlIS(106000, 7200, 0, 0, r, 1000, 0, 1, true).disponible);
+
+  it("bat toutes les rémunérations d'un balayage, dont 0", () => {
+    const { eurlIS } = simuler(saisie);
+    expect(eurlIS.auto).toBe(true);
+    for (let r = 0; r <= 68000; r += 500) expect(eurlIS.disponible, `à ${r}`).toBeGreaterThanOrEqual(meilleurDe(r) - 1);
+    expect(eurlIS.tresorerie).toBeGreaterThanOrEqual(-0.005);
+  });
+  it("un montant saisi, même 0, la remplace", () => {
+    for (const remunGerant of [0, 24000]) {
+      const { eurlIS } = simuler({ ...saisie, remunGerant });
+      expect(eurlIS).toMatchObject({ auto: false, salaireNet: remunGerant });
+    }
+  });
+  it("la colonne ne la dit automatique que si elle a été choisie et reste classée", () => {
+    const colonne = s => construireColonnes(simuler(s), { charges: 7200, salaireBrut: 0, tauxPS: 0.186 }).find(c => c.key === "eurlIS");
+    expect(colonne(saisie).remunerationAuto).toBeGreaterThan(0);
+    expect(colonne({ ...saisie, remunGerant: 24000 }).remunerationAuto).toBeUndefined();
+    expect(colonne({ ...saisie, ca: 0 }).remunerationAuto).toBeUndefined();
+  });
+  it("le net visé depuis un salaire ne fait que croître avec le CA", () => {
+    let precedent = -Infinity;
+    for (let ca = 2000; ca <= 200000; ca += 1700) {
+      const net = calcEurlIS_optimal(ca, 0, 0, 0, 1000, 0, 1).disponible;
+      expect(net, `CA ${ca}`).toBeGreaterThanOrEqual(precedent - 1);
+      precedent = net;
+    }
+  });
+  it("champ vide ou « auto » enregistré : pas de montant saisi", () => {
+    const store = valeur => ({ getItem: k => (k.endsWith(":remunMois") ? valeur : null), setItem: () => {} });
+    expect(chargerParams(store(null)).remunMois).toBeNull();
+    expect(chargerParams(store("auto")).remunMois).toBeNull();
+    expect(chargerParams(store("0")).remunMois).toBe(0);
+    expect(chargerParams(store("2000")).remunMois).toBe(2000);
   });
 });

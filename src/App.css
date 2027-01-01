@@ -711,3 +711,9 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [tabindex]:foc
 @media (max-width: 959px) {
   .layout, .page-mcp { padding-bottom: 2.5rem; }
 }
+
+/* Montant choisi par le simulateur, à distinguer d'une saisie */
+.note-auto { display: block; font-size: 0.75rem; font-weight: 500; color: var(--accent); }
+.comp-table th .note-auto { display: inline-block; white-space: normal; line-height: 1.2; }
+p.note-auto { margin: -0.4rem 0 0.9rem; font-size: 0.82rem; }
+.lien-auto { background: none; border: none; cursor: pointer; color: var(--accent); font: inherit; font-size: 0.82rem; padding: 0.2rem 0; margin: -0.4rem 0 0.9rem; text-decoration: underline; }

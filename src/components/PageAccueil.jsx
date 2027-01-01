@@ -29,7 +29,7 @@ const ExempleResultat = ({ ex }) => {
       <ol className="accueil-barres">
         {ex.statuts.map((s, i) => (
           <li key={s.key} className={i === 0 && s.net !== null ? "best" : s.net === null ? "exclu" : ""}>
-            <span className="accueil-barres-nom">{s.nom}</span>
+            <span className="accueil-barres-nom">{s.nom}{s.remunerationAuto && <span className="note-auto">rémunération auto</span>}</span>
             {s.net === null
               ? <span className="accueil-barres-motif">{MOTIF_COURT[s.exclu]}</span>
               : <span className="cl-track" aria-hidden="true"><span className="cl-bar" style={{ width: `${(s.net / max) * 100}%`, display: "block" }} /></span>}

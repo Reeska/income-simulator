@@ -95,7 +95,8 @@ export function netCdiPour(brut: number, saisie: SaisieEquivalent, avantages = 0
 }
 
 function resultat(saisie: SaisieEquivalent, ca: number, key: Regime) {
-  const sim = simuler({ ...saisie, ca });
+  // La recherche de la meilleure rémunération n'est lancée que pour le statut qui s'en sert
+  const sim = simuler({ ...saisie, ca, remunGerant: key === "eurlIS" ? saisie.remunGerant : 0 });
   const r = key === "sasuIS" ? sim.sasuIS_best : sim[key];
   const net = netComparable(key, r.disponible, Math.max(0, saisie.charges || 0));
   const finance = !("tresorerie" in r) || r.tresorerie >= -0.005;

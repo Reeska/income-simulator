@@ -66,7 +66,7 @@ export function lienSimulateur(
 ): string {
   const valeurs: ValeursDuLien = {
     tjm, jours, ca: tjm * jours, chargesMois: p.chargesMois, loyer: p.loyer, frais: p.frais, cesu: p.cesu,
-    salMois: p.salaireMois, remunMois: p.remunMois, capital: p.capital, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
+    salMois: p.salaireMois, remunMois: p.remunMois ?? "auto", capital: p.capital, autres: p.autresRev, etrangers: p.revEtrangers, situation: p.situation,
     enfants: p.enfants, alternes: p.alternes, parts: p.parts, convention: p.convention, tauxPS: p.tauxPS,
     depassementPonctuel: "non",
   };
@@ -126,7 +126,8 @@ export function chargerParams(store: Stockage = stockage(), defaut: typeof EXEMP
     // Salaire saisi au mois depuis 12/2026 : l'ancienne valeur annuelle (clé "sal") est reprise ÷ 12
     salaireMois: lire("salMois", Math.round(lire("sal", 0, store) / 12 * 100) / 100, store),
     // EURL à l'IS : rémunération nette du gérant au mois ; capital, primes et compte courant
-    remunMois:   lire("remunMois", 0, store),
+    // null : pas de montant saisi (ou « auto » dans un lien), le simulateur choisit
+    remunMois:   ((v: number) => (v < 0 ? null : v))(lire("remunMois", -1, store)),
     capital:     lire("capital", CAPITAL_PAR_DEFAUT, store),
     // Équivalent CDI : brut et avantages à l'année, prime de risque en %
     cdiBrut:       lire("cdiBrut", 0, store),

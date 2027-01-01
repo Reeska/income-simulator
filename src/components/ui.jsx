@@ -1,7 +1,7 @@
 import { useState, useId, useEffect } from "react";
 import { PLAFOND_MICRO } from "../lib/calculs";
 import { fmt } from "../lib/format";
-import { nomColonne } from "../lib/colonnes";
+import { nomColonne, noteRemuneration } from "../lib/colonnes";
 import { motifExclusion } from "../lib/simulation";
 
 export const Tooltip = ({ children, lines }) => {
@@ -53,32 +53,40 @@ export const CardHead = ({ icone, numero, titre, children, id, corpsId, ouvert =
 );
 
 // Champ numérique : garde la saisie brute (champ vidable, pas de « 0900 »), borne à ≥ 0
-export const NumInput = ({ id, value, onChange, ...rest }) => {
-  const [texte, setTexte] = useState(value === 0 ? "" : String(value));
+// `optionnel` : un champ vide vaut null (montant non saisi), distinct de 0
+export const NumInput = ({ id, value, onChange, optionnel = false, ...rest }) => {
+  const [texte, setTexte] = useState(value === null || (!optionnel && value === 0) ? "" : String(value));
   // si la valeur change de l'extérieur (ex. CA recalculé depuis TJM × jours), on l'affiche
-  const affiche = Number(texte) === value ? texte : String(value);
+  const lu = optionnel && texte === "" ? null : Number(texte);
+  const affiche = lu === value ? texte : String(value ?? "");
   return (
     <input id={id} type="number" inputMode="decimal" min={0} value={affiche} {...rest}
       onChange={e => {
         setTexte(e.target.value);
         const n = Number(e.target.value);
-        onChange(Number.isFinite(n) ? Math.max(0, n) : 0);
+        onChange(optionnel && e.target.value === "" ? null : Number.isFinite(n) ? Math.max(0, n) : 0);
       }} />
   );
 };
 
-export const Field = ({ label, hint, value, onChange, highlight, prefix = "€", suffix, placeholder = "0" }) => {
+export const Field = ({ label, hint, value, onChange, highlight, optionnel, prefix = "€", suffix, placeholder = "0" }) => {
   const id = useId();
   return (
     <div className="field">
       <label htmlFor={id}>{label}{hint && <span className="hint">{hint}</span>}</label>
       <div className={`input-wrap${highlight ? " input-highlight" : ""}`}>
         <span className="prefix" aria-hidden="true">{prefix}</span>
-        <NumInput id={id} value={value} onChange={onChange} placeholder={placeholder} />
+        <NumInput id={id} value={value} onChange={onChange} placeholder={placeholder} optionnel={optionnel} />
         {suffix && <span className="suffix" aria-hidden="true">{suffix}</span>}
       </div>
     </div>
   );
+};
+
+// Signale que la rémunération du gérant a été choisie par le simulateur
+export const NoteRemuneration = ({ colonne }) => {
+  const note = noteRemuneration(colonne);
+  return note && <span className="note-auto">{note}</span>;
 };
 
 // Cellule « vs meilleur » ; un scénario exclu n'est pas comparé
@@ -117,6 +125,7 @@ export const SyntheseMini = ({ synthese, variante }) => {
       <div>
         <div className="synthese-lbl">Meilleur choix</div>
         <div className="synthese-mini-nom">{nomColonne(principal)}{principal.hypothese && <> <span className="hyp-badge">hypothèse</span></>}</div>
+        <NoteRemuneration colonne={principal} />
       </div>
       <div className="synthese-mini-val">{fmt(principal.comparable / 12)} <small>/ mois</small></div>
     </div>
@@ -144,6 +153,7 @@ export const Synthese = ({ synthese }) => {
             <span className="synthese-lbl">Meilleur choix</span>
             <strong className="synthese-nom">{nomColonne(gagnant)}</strong>
             {gagnant.hypothese && <span className="hyp-badge" title={HYPOTHESE_PS0}>Hypothèse contestée</span>}
+            <NoteRemuneration colonne={gagnant} />
             <span className="synthese-mois-fort">{fmt(gagnant.comparable / 12)} <small>net / mois</small></span>
             <span className="synthese-val">
               {fmt(gagnant.comparable)} / an
@@ -183,7 +193,7 @@ export const Classement = ({ cols, synthese }) => {
     <ol className="classement">
       {lignes.map(({ c, etat, mention, delta, largeur }) => (
         <li key={c.key} className={etat}>
-          <span className="cl-nom">{nomColonne(c)}{mention && <small>{mention}</small>}</span>
+          <span className="cl-nom">{nomColonne(c)}{mention && <small>{mention}</small>}<NoteRemuneration colonne={c} /></span>
           <span className="cl-track" aria-hidden="true"><span className="cl-bar" style={{ width: largeur, display: "block" }} /></span>
           <span className="cl-val">{fmt(c.comparable)}{delta !== null && delta < 0 && <span className="cl-delta">− {fmt(-delta)}</span>}</span>
         </li>
@@ -232,6 +242,7 @@ export const DetailMobile = ({ cols, principal, motifs, lignes }) => {
             onClick={() => setChoix(col.key)}>{nomColonne(col)}</button>
         ))}
       </div>
+      <NoteRemuneration colonne={c} />
       {(c.hypothese || motifs[i]) && (
         <p className="detail-mobile-note">
           {c.hypothese ? "Hypothèse contestée par l'administration." : `Hors classement : ${MOTIFS[motifs[i]].toLowerCase()}.`}

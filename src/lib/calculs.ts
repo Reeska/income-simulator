@@ -261,7 +261,7 @@ export function calcSasuIS_bareme(ca: number, charges: number, loyer: number, ex
 // La rémunération nette du gérant et ses cotisations TNS sont déductibles du résultat ; elle est imposée
 // comme un salaire, avec la déduction de 10 % (CGI art. 62).
 // Dividendes du gérant : la part au-delà de 10 % du capital, des primes d'émission et des sommes en compte
-// courant supporte les cotisations TNS (CSS art. L131-6) à la place des prélèvements sociaux.
+// courant supporte les cotisations TNS (CSS art. L136-3 II) à la place des prélèvements sociaux.
 // L'impôt (PFU ou barème avec abattement de 40 %) porte sur la totalité des dividendes.
 export const SEUIL_DIVIDENDES_TNS = 0.10;
 
@@ -277,7 +277,10 @@ export function calcEurlIS(ca: number, charges: number, loyer: number, exonere: 
   let cotisComplement = 0;
   for (let i = 0; i < 30; i++) {
     const resultat = Math.max(0, avantComplement - cotisComplement);
-    cotisComplement = Math.max(0, plancherTNS(ca) - cotisRemuneration - surDividendes(resultat - calcIS(resultat)));
+    const suivant = Math.max(0, plancherTNS(ca) - cotisRemuneration - surDividendes(resultat - calcIS(resultat)));
+    const stable = Math.abs(suivant - cotisComplement) < 1e-6;
+    cotisComplement = suivant;
+    if (stable) break;
   }
   const tresorerie        = avantComplement - cotisComplement;
   const resultatFiscal    = Math.max(0, tresorerie);
@@ -296,6 +299,32 @@ export function calcEurlIS(ca: number, charges: number, loyer: number, exonere: 
   const perso = netPersonnelIS({ salaireNet }, dividendesImp, dividendesNets, loyer, exonere, autresRev, parts);
   return { bareme, tresorerie, resultatFiscal, is, salaireNet, cotisRemuneration, cotisDividendes, cotisComplement, dividendesBruts,
            dividendesSousSeuil, dividendesAuDela, psDividendes, irForfaitaire, dividendesImp, dividendesNets, ...perso };
+}
+
+// Rémunération qui donne le meilleur net, en PFU ou au barème, parmi celles que la société peut financer.
+// Le net n'est pas régulier (tranches, décote, minimum de cotisations) : balayage, puis trois passes plus fines.
+export function calcEurlIS_optimal(ca: number, charges: number, loyer: number, exonere: number, capital: number, autresRev: number, parts: Foyer) {
+  const calcul = (remuneration: number) => {
+    const pfu    = calcEurlIS(ca, charges, loyer, exonere, remuneration, capital, autresRev, parts);
+    const bareme = calcEurlIS(ca, charges, loyer, exonere, remuneration, capital, autresRev, parts, true);
+    return bareme.disponible > pfu.disponible ? bareme : pfu;
+  };
+  const max = Math.max(0, ca - charges - loyer - exonere) / (1 + TNS_SUR_NET);
+  let meilleure = calcul(0);
+  const essayer = (remuneration: number) => {
+    const r = calcul(Math.min(max, Math.max(0, remuneration)));
+    if (r.tresorerie >= -0.005 && (meilleure.tresorerie < -0.005 || r.disponible > meilleure.disponible + 0.005)) meilleure = r;
+  };
+  if (max > 0) {
+    let pas = max / 100;
+    for (let i = 1; i <= 100; i++) essayer(i * pas);
+    for (let passe = 0; passe < 3; passe++) {
+      const centre = meilleure.salaireNet;
+      pas /= 10;
+      for (let i = -10; i <= 10; i++) essayer(centre + i * pas);
+    }
+  }
+  return meilleure;
 }
 
 // ── CESU préfinancés ──────────────────────────────────────────────────────

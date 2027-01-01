@@ -1,5 +1,6 @@
 // Détail des cotisations et des impôts : le salaire à gauche, un statut freelance au choix à droite
 import { useState } from "react";
+import { NoteRemuneration } from "./ui.jsx";
 import { detailFreelance } from "../lib/cdi";
 import { fmt, irTranches, pctFr } from "../lib/format";
 
@@ -67,6 +68,7 @@ export default function DetailCalcul({ cdi, equivalent, saisie }) {
                   onClick={() => setChoix(l.key)}>{l.nom}</button>
               ))}
             </div>
+            <NoteRemuneration colonne={ligne.colonne} />
             <ul>
               <Poste label="Chiffre d'affaires" valeur={fmt(freelance.ca)} />
               {freelance.retraits.map(r => <Poste key={r.label}

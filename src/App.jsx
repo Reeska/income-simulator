@@ -5,7 +5,7 @@ import {
 } from "./lib/calculs";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "./lib/bareme2027";
 import { fmt, pctFr } from "./lib/format";
-import { construireColonnes, synthetiser, nomColonne, netTousRevenus } from "./lib/colonnes";
+import { construireColonnes, synthetiser, nomColonne, netTousRevenus, noteRemuneration } from "./lib/colonnes";
 import { HYPOTHESES } from "./lib/hypotheses";
 import { simuler, motifExclusion, meilleur } from "./lib/simulation";
 import { TAUX_PATRONAL, TAUX_SALARIAL, TNS_SUR_NET } from "./lib/calculs";
@@ -35,7 +35,7 @@ export default function Simulator() {
   const [salaireMois, setSalaireMois] = useState(init.salaireMois);
   const salaireBrut = salaireMois * 12; // brut annuel, utilisé par les calculs
   const [remunMois, setRemunMois] = useState(init.remunMois);
-  const remunGerant = remunMois * 12;
+  const remunGerant = remunMois === null ? null : remunMois * 12;
   const [capital, setCapital]  = useState(init.capital);
   const [autresRev, setAutres] = useState(init.autresRev);
   const [revEtrangers, setEtrangers] = useState(init.revEtrangers);
@@ -76,6 +76,8 @@ export default function Simulator() {
   const carte = useRef(null);                        // grande carte « Meilleur choix »
 
   const cols = useMemo(() => construireColonnes(sim, { charges, salaireBrut, tauxPS }), [sim, charges, salaireBrut, tauxPS]);
+  // Même règle que la colonne : rien si le scénario est hors classement
+  const noteEurlIS = noteRemuneration(cols.find(c => c.key === "eurlIS"));
   const synthese = useMemo(() => synthetiser(cols), [cols]);
   const principal = synthese.gagnant;       // référence de la ligne « vs meilleur »
 
@@ -88,7 +90,7 @@ export default function Simulator() {
   const libelleSituation = { seul: "Seul(e)", couple: "En couple", isole: "Parent isolé" }[situation];
   const resumeActivite = tjm > 0 && jours > 0 ? `${fmt(tjm)} × ${jours} j = ${fmt(ca)}` : `CA ${fmt(ca)} / an`;
   const resumeFoyer = `${libelleSituation} · ${enfants} enfant${enfants > 1 ? "s" : ""} · ${fr(parts)} part${parts > 1 ? "s" : ""}`;
-  const resumeSociete = `Charges ${fmt(chargesMois)} · salaire ${fmt(salaireMois)}${remunMois > 0 ? ` · gérant ${fmt(remunMois)}` : ""} / mois`;
+  const resumeSociete = `Charges ${fmt(chargesMois)} · salaire ${fmt(salaireMois)} / mois · gérant ${remunMois === null ? "auto" : `${fmt(remunMois)} / mois`}`;
 
   return (
     <>
@@ -193,11 +195,16 @@ export default function Simulator() {
 
               <Field
                 label="Rémunération nette du gérant (EURL à l'IS)"
-                hint={`Nette de cotisations, qui s'ajoutent (~${pctFr(TNS_SUR_NET)}) · déductible du résultat · multipliée par 12 automatiquement`}
+                hint={`Laissez vide : le simulateur choisit celle qui donne le meilleur net. Nette de cotisations, qui s'ajoutent (~${pctFr(TNS_SUR_NET)})`}
                 value={remunMois}
+                optionnel
+                placeholder="Automatique"
                 suffix="€ / mois"
-                onChange={update(setRemunMois, "remunMois")}
+                onChange={v => { setRemunMois(v); ecrire("remunMois", v ?? "auto"); }}
               />
+              {remunMois === null
+                ? noteEurlIS && <p className="note-auto">{noteEurlIS}</p>
+                : <button type="button" className="lien-auto" onClick={() => { setRemunMois(null); ecrire("remunMois", "auto"); }}>Revenir à la rémunération automatique</button>}
               <Field
                 label="Capital et compte courant (EURL à l'IS)"
                 hint={`Capital social, primes d'émission et solde moyen du compte courant d'associé · les dividendes au-delà de ${pctFr(SEUIL_DIVIDENDES_TNS)} de ce total supportent les cotisations TNS`}
@@ -344,6 +351,7 @@ export default function Simulator() {
                       {cols.map((c, i) => (
                         <th scope="col" key={c.key} className={gagne[i] ? "best-col" : ""}>
                           {c.label}{c.sub && <span className="col-sub">{c.sub}</span>}
+                          {c.remunerationAuto !== undefined && <><br /><span className="note-auto" title={noteRemuneration(c)}>rémunération auto</span></>}
                           {c.hypothese && <><br /><span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span></>}
                           {motifs[i] && <><br /><span className="warn-badge">{MOTIFS[motifs[i]]}</span></>}
                           {!motifs[i] && c.r.depassePlafond && <><br /><span className="warn-badge" title="Dépassement déclaré ponctuel : toléré une année">Plafond dépassé (ponctuel)</span></>}
@@ -400,7 +408,7 @@ export default function Simulator() {
             <strong>SASU IR</strong> : assimilé salarié, ~{pctFr(TAUX_PATRONAL)} patronales, ~{pctFr(TAUX_SALARIAL)} salariales, abattement 10% frais pros sur salaire.<br />
             <strong>EURL IR</strong> : gérant TNS, cotisations ~{pctFr(TNS_SUR_NET)} de la rémunération nette, pas d'abattement 10%.<br />
             <strong>EURL IR et IS</strong> : cotisations d'au moins {fmt(COTIS_MIN_TNS)} par an.<br />
-            <strong>EURL IS</strong> : rémunération du gérant et cotisations déductibles, abattement 10%, IS comme en SASU, dividendes au-delà de {pctFr(SEUIL_DIVIDENDES_TNS)} du capital soumis aux cotisations TNS, PFU ou barème selon le plus favorable.<br />
+            <strong>EURL IS</strong> : rémunération du gérant (choisie automatiquement si rien n'est saisi) et cotisations déductibles, abattement 10%, IS comme en SASU, dividendes au-delà de {pctFr(SEUIL_DIVIDENDES_TNS)} du capital soumis aux cotisations TNS, PFU ou barème selon le plus favorable.<br />
             <strong>Micro BNC</strong> : abattement forfaitaire 34%, cotisations URSSAF ~{pctFr(COTIS_MICRO)} du CA, plafond {fmt(PLAFOND_MICRO)}/an.<br />
             <strong>SASU IS</strong> : salaire déductible, IS 15% jusqu'à 42 500 € puis 25%, dividendes soumis à la flat tax {pctFr(PFU)} (PFU 2026) ou au barème selon le plus favorable. Hypothèse : résultat après IS distribué en totalité.<br />
             Loyer perçu : micro-foncier −30 %, puis prélèvements sociaux de {pctFr(TAUX_PS_FONCIER)} (location nue) sur le net imposable ; sans effet en micro.<br />

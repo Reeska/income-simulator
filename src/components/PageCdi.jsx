@@ -36,14 +36,14 @@ export default function PageCdi() {
 
   const saisie = useMemo(() => ({
     charges: p.chargesMois * 12, loyer: p.loyer, frais: p.frais, cesu: p.cesu, salaireBrut: p.salaireMois * 12,
-    remunGerant: p.remunMois * 12, capital: p.capital,
+    remunGerant: p.remunMois === null ? null : p.remunMois * 12, capital: p.capital,
     autresRev: p.autresRev, revEtrangers: p.revEtrangers, parts: p.parts, situation: p.situation,
     alterneSeule: p.enfants > 0 && p.alternes === p.enfants, tauxPS: p.tauxPS, convention: p.convention,
   }), [p]);
 
   // Ouverte d'emblée si une option pèse déjà sur le résultat (saisie dans le simulateur) : rien n'est compté à l'insu du visiteur
   const [avanceOuvert] = useState(() => (p.convention === "loyer" && p.loyer > 0) || (p.convention === "gratuite" && p.frais > 0)
-    || p.cesu > 0 || p.salaireMois > 0 || p.remunMois > 0 || p.capital !== CAPITAL_PAR_DEFAUT || p.revEtrangers > 0);
+    || p.cesu > 0 || p.salaireMois > 0 || p.remunMois !== null || p.capital !== CAPITAL_PAR_DEFAUT || p.revEtrangers > 0);
 
   return (
     <div className="app">
@@ -120,7 +120,8 @@ export default function PageCdi() {
                   </p>
                 )}
                 <Field label="Salaire brut du président" hint="SASU uniquement" value={p.salaireMois} suffix="€ / mois" placeholder="ex. 2000" onChange={maj("salaireMois", "salMois")} />
-                <Field label="Rémunération nette du gérant" hint="EURL à l'IS uniquement" value={p.remunMois} suffix="€ / mois" placeholder="ex. 2000" onChange={maj("remunMois")} />
+                <Field label="Rémunération nette du gérant" hint="EURL à l'IS uniquement. Laissez vide : elle est choisie automatiquement pour le meilleur net" value={p.remunMois} optionnel suffix="€ / mois" placeholder="Automatique"
+                  onChange={v => { setP(x => ({ ...x, remunMois: v })); ecrire("remunMois", v ?? "auto", STORE); }} />
                 <Field label="Capital et compte courant" hint="EURL à l'IS : capital social, primes d'émission et compte courant d'associé" value={capitalSaisi ? p.capital : 0} placeholder={capitalSaisi ? "0" : `${CAPITAL_PAR_DEFAUT} par défaut`} onChange={v => { setCapitalSaisi(true); maj("capital")(v); }} />
                 <Field label="Revenus étrangers au taux effectif" hint="Cas particulier : revenus ouvrant droit à un crédit d'impôt égal à l'impôt français" value={p.revEtrangers} suffix="€ / an" onChange={maj("revEtrangers", "etrangers")} />
                 <div className="parts-field">

@@ -5,7 +5,7 @@ import DetailCalcul from "./DetailCalcul.jsx";
 import { PLAFOND_MICRO } from "../lib/calculs";
 import { fmt } from "../lib/format";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "../lib/bareme2027";
-import { HYPOTHESE_PS0 } from "./ui.jsx";
+import { HYPOTHESE_PS0, NoteRemuneration } from "./ui.jsx";
 
 const MOTIFS_TJM = { plafond: `Hors plafond micro (${fmt(PLAFOND_MICRO)})`, inatteignable: "Cible inatteignable" };
 
@@ -58,6 +58,7 @@ export default function EquivalentCdi({ saisie, jours, lien, brut, avantages, ho
                       {l.nom}
                       {l === meilleur && <small>le plus avantageux</small>}
                       {l.hypothese && <> <span className="hyp-badge" title={HYPOTHESE_PS0}>hypothèse</span></>}
+                      {l.colonne && <NoteRemuneration colonne={l.colonne} />}
                       {l.statut === "plancher" && <small>CA minimal pour financer la société : rapporte {fmt(l.net)}, plus que visé</small>}
                     </th>
                     {l.ca === null ? (

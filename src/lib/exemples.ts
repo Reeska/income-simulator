@@ -4,6 +4,7 @@ import type { Saisie } from "./simulation";
 import { construireColonnes, synthetiser } from "./colonnes";
 import { avantagesAnnuels, netCdiPour, tjmEquivalents } from "./cdi";
 import { TAUX_PS_PATRI } from "./calculs";
+import { CAPITAL_PAR_DEFAUT } from "./storage";
 import { MUTUELLE_FREELANCE, JOURS_OUVRES, JOURS_CONGES } from "./bareme2027";
 
 export const EXEMPLE_TJM = { tjm: 550, jours: 200, chargesMois: 300 };
@@ -12,7 +13,7 @@ export const EXEMPLE_SALAIRE = { brut: 50000, jours: JOURS_OUVRES - JOURS_CONGES
 // Personne seule, sans autre revenu ni option de société
 const foyerSeul = (chargesMois: number): Omit<Saisie, "ca"> => ({
   charges: chargesMois * 12, loyer: 0, cesu: 0, salaireBrut: 0, autresRev: 0, parts: 1,
-  situation: "seul", tauxPS: TAUX_PS_PATRI, convention: "aucune",
+  situation: "seul", tauxPS: TAUX_PS_PATRI, convention: "aucune", capital: CAPITAL_PAR_DEFAUT,
 });
 
 export function exempleTjm({ tjm, jours, chargesMois } = EXEMPLE_TJM) {
@@ -23,6 +24,7 @@ export function exempleTjm({ tjm, jours, chargesMois } = EXEMPLE_TJM) {
   const classables = cols.filter(c => !motifExclusion(c.r)).sort((a, b) => b.comparable - a.comparable);
   const statuts = [...classables, ...cols.filter(c => motifExclusion(c.r))].map(c => ({
     key: c.key, nom: c.label, exclu: motifExclusion(c.r), net: motifExclusion(c.r) ? null : Math.round(c.comparable),
+    remunerationAuto: c.remunerationAuto !== undefined,
   }));
   const suivant = classables.find(c => c !== meilleur) ?? null;
   return {

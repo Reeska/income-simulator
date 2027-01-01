@@ -32,6 +32,7 @@ export interface Colonne {
   dividendes: (Montant & { libelle: string }) | null;
   // versé par la société au dirigeant hors rémunération : loyer, frais d'occupation remboursés, CESU
   recus: Montant;
+  remunerationAuto?: number;  // EURL à l'IS : rémunération annuelle choisie par le simulateur
   salaireNet: number | null;  // null : régime sans salaire ni rémunération déductible (EURL à l'IR, micro)
 }
 
@@ -105,6 +106,7 @@ function colonneEurlIS(r: Simulation["eurlIS"], recus: Montant, deductibles: num
       ],
     },
     recus, salaireNet: r.salaireNet,
+    ...(r.auto && !motifExclusion(r) && { remunerationAuto: r.salaireNet }),
   };
 }
 
@@ -176,6 +178,10 @@ export interface Synthese {
   ecart: number | null;               // net comparable du gagnant − celui du deuxième
   exclus: { colonne: Colonne; motif: Motif }[];
 }
+
+// Dit qu'un montant n'a pas été saisi mais choisi par le simulateur
+export const noteRemuneration = (c: Pick<Colonne, "remunerationAuto">): string | null =>
+  c.remunerationAuto === undefined ? null : `Rémunération automatique : ${fmt(c.remunerationAuto / 12)} / mois`;
 
 export const nomColonne = (c: Pick<Colonne, "label" | "sub">): string => (c.sub ? `${c.label} ${c.sub}` : c.label);
 
