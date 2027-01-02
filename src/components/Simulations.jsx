@@ -124,10 +124,12 @@ export function BandeauPartage({ mode }) {
     <section className="bandeau-partage" aria-label="Simulation partagée">
       <span className="bandeau-partage-icone" aria-hidden="true"><IconeLien /></span>
       <div className="bandeau-partage-texte">
+        <p className="bandeau-partage-titre">{enregistree ? `Enregistrée sous « ${enregistree} »` : "Simulation reçue par lien"}</p>
         {enregistree ? (
-          <p><strong>Enregistrée sous « {enregistree} ».</strong> Continuez avec elle, ou revenez à votre saisie.</p>
+          <p>Continuez avec elle, ou revenez à votre saisie.</p>
         ) : (
-          <p><strong>Simulation reçue par lien.</strong> Votre propre saisie est mise de côté, intacte. Ce que vous changez ici n'est pas gardé si vous revenez à votre saisie.</p>
+          // Sur mobile, la phrase courte suffit : l'avertissement revient au moment de quitter
+          <p>Votre saisie est mise de côté, intacte.<span className="bandeau-partage-suite"> Ce que vous changez ici n'est pas gardé si vous revenez à votre saisie.</span></p>
         )}
         {etape === "nom" && (
           <FormulaireNom id={`partage-nom-${mode}`} initial={enregistree || nomPropose(mode, liste, saisiesEnCours(mode))} libelle="Nom de la simulation"
@@ -161,7 +163,7 @@ export function BandeauPartage({ mode }) {
         <div className="simulations-boutons bandeau-partage-actions">
           {enregistree
             ? <button type="button" className="btn-plein" onClick={() => (siennePerdue() ? setEtape("continuer") : continuer())}>Continuer avec celle-ci</button>
-            : <button type="button" className="btn-plein" onClick={() => setEtape("nom")}><IconeEnregistrer /> Enregistrer dans mes simulations</button>}
+            : <button type="button" className="btn-plein" onClick={() => setEtape("nom")}><IconeEnregistrer /> <span>Enregistrer<span className="bandeau-partage-suite"> dans mes simulations</span></span></button>}
           <button type="button" className="btn-contour"
             onClick={() => (partageModifie(mode) ? setEtape("revenir") : revenir())}>Revenir à ma saisie</button>
         </div>

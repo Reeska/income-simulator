@@ -4,6 +4,15 @@ import { fmt } from "../lib/format";
 import { nomColonne, noteRemuneration } from "../lib/colonnes";
 import { motifExclusion } from "../lib/simulation";
 import { infobulle } from "./lignes.js";
+import { estPartagee } from "../lib/storage";
+
+// Rappel, à côté du résultat, que la page montre un lien partagé : il reste visible une fois le bandeau sorti de l'écran
+export const EtiquettePartage = ({ mode, texte = "Simulation reçue" }) => (estPartagee(mode) ? (
+  <span className="etiquette-partage">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>
+    {texte}
+  </span>
+) : null);
 
 // `discret` : pas de soulignement pointillé, pour un montant sans décomposition
 export const Tooltip = ({ children, lines, discret }) => {
@@ -125,7 +134,7 @@ export const SyntheseMini = ({ synthese, variante }) => {
   return (
     <div className={`synthese-mini ${variante}`} aria-hidden="true">
       <div>
-        <div className="synthese-lbl">Meilleur choix</div>
+        <div className="synthese-lbl">Meilleur choix <EtiquettePartage mode="simulateur" texte={variante === "bureau" ? undefined : "Reçue"} /></div>
         <div className="synthese-mini-nom">{nomColonne(principal)}{principal.hypothese && <> <span className="hyp-badge">hypothèse</span></>}</div>
         <NoteRemuneration colonne={principal} />
       </div>
@@ -152,7 +161,7 @@ export const Synthese = ({ synthese }) => {
       <div className="synthese-main">
         {gagnant ? (
           <>
-            <span className="synthese-lbl">Meilleur choix</span>
+            <span className="synthese-lbl">Meilleur choix <EtiquettePartage mode="simulateur" /></span>
             <strong className="synthese-nom">{nomColonne(gagnant)}</strong>
             {gagnant.hypothese && <span className="hyp-badge" title={HYPOTHESE_PS0}>Hypothèse contestée</span>}
             <NoteRemuneration colonne={gagnant} />
