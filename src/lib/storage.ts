@@ -27,6 +27,8 @@ export type Mode = "simulateur" | "salaire";
 type StockageComplet = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem"> | null;
 
 const DRAPEAU = "tedori:partage:";
+// Saisies du lien telles qu'il est arrivé, pour savoir si le visiteur les a changées
+const RECU = "tedori:partage-recu:";
 
 function local(): StockageComplet {
   try { return globalThis.localStorage ?? null; } catch { return null; }
@@ -55,11 +57,29 @@ export function navigateur(base: StockageComplet = local(), temporaire: Stockage
   };
 }
 
+// Nom de la dernière simulation ouverte ou enregistrée : la saisie en part, et « Mettre à jour » y revient
+const COURANTE = "tedori:simulations-courante:";
+
+export function courante(mode: Mode, base: StockageComplet = navigateur()): string | null {
+  try { return base?.getItem(COURANTE + mode) ?? null; } catch { return null; }
+}
+
+// null : la saisie ne part plus d'aucune simulation (réinitialisation, saisie venue d'ailleurs)
+export function retenirCourante(mode: Mode, nom: string | null, base: StockageComplet = navigateur()): void {
+  try { if (nom) base?.setItem(COURANTE + mode, nom); else base?.removeItem(COURANTE + mode); }
+  catch { /* sans elle, la saisie apparaît simplement comme non enregistrée */ }
+}
+
+// Vrai si l'écriture d'une clé par un autre onglet change la saisie d'un mode (null : tout le stockage vidé)
+export const toucheSaisie = (mode: Mode, cle: string | null): boolean =>
+  cle === null || (cle.startsWith(PREFIX) && cle.startsWith(PREFIX + "cdi") === (mode === "salaire"));
+
 // Abandonne la simulation partagée d'un mode : la page retrouve la saisie du visiteur
 export function quitterPartage(mode: Mode, temporaire: StockageComplet = session()): void {
   if (!temporaire || !estPartagee(mode, temporaire)) return;
   effacerSaisies(mode, temporaire);
   temporaire.removeItem(DRAPEAU + mode);
+  temporaire.removeItem(RECU + mode);
 }
 
 export function lire(key: string, fallback: number, store?: Stockage): number;
@@ -129,6 +149,7 @@ export function reprendreDuLien(fragment: string, confirmer: () => boolean, stor
     return ancienne !== undefined && store?.getItem(PREFIX + ancienne) != null;
   });
   if (ecraserait && !confirmer()) return true;
+  retenirCourante("simulateur", null, store as StockageComplet);
   for (const cle of CLES_DU_LIEN) {
     const v = recu.get(cle);
     if (v !== null) ecrire(cle, v, store);
@@ -243,6 +264,9 @@ function saisiesDuMode(mode: Mode, base: NonNullable<StockageComplet>): string[]
 const adressePartage = (mode: Mode, adresse: string, saisies: string[][]) =>
   `${adresse}#${new URLSearchParams([["partage", mode], ...saisies])}`;
 
+// Le lien d'un jeu de saisies donné, comme une simulation enregistrée
+export const lienSaisies = (mode: Mode, adresse: string, saisies: Saisies): string => adressePartage(mode, adresse, saisies);
+
 export function lienPartage(mode: Mode, adresse: string, base: StockageComplet = navigateur()): string {
   return adressePartage(mode, adresse, saisiesEnCours(mode, base));
 }
@@ -260,6 +284,30 @@ export function reprendrePartage(mode: Mode, fragment: string, base: StockageCom
   if (recu.get("partage") !== mode) return false;
   if (!base || !temporaire) return true;
   temporaire.setItem(DRAPEAU + mode, "oui");
-  remplacerSaisies(mode, recu, navigateur(base, temporaire)!); // « partage » n'est pas une saisie connue : ignoré
+  const vue = navigateur(base, temporaire)!;
+  remplacerSaisies(mode, recu, vue); // « partage » n'est pas une saisie connue : ignoré
+  temporaire.setItem(RECU + mode, JSON.stringify(saisiesEnCours(mode, vue)));
   return true;
+}
+
+// Vrai si le visiteur a changé la simulation partagée depuis son arrivée : ces changements seraient perdus en la quittant
+export function partageModifie(mode: Mode, base: StockageComplet = local(), temporaire: StockageComplet = session()): boolean {
+  if (!base || !temporaire || !estPartagee(mode, temporaire)) return false;
+  let recu: Saisies = [];
+  try { recu = JSON.parse(temporaire.getItem(RECU + mode) ?? "[]"); } catch { /* illisible : comparé à une saisie vide */ }
+  return empreinte(mode, saisiesEnCours(mode, navigateur(base, temporaire))) !== empreinte(mode, recu);
+}
+
+// Après un enregistrement, seules les retouches suivantes seraient perdues
+export function marquerPartageEnregistre(mode: Mode, base: StockageComplet = local(), temporaire: StockageComplet = session()): void {
+  if (!base || !temporaire || !estPartagee(mode, temporaire)) return;
+  temporaire.setItem(RECU + mode, JSON.stringify(saisiesEnCours(mode, navigateur(base, temporaire))));
+}
+
+// Garde la simulation partagée, telle que le visiteur l'a laissée, à la place de sa propre saisie, puis quitte le partage
+export function adopterPartage(mode: Mode, base: StockageComplet = local(), temporaire: StockageComplet = session()): void {
+  if (!base || !temporaire || !estPartagee(mode, temporaire)) return;
+  const saisies = saisiesEnCours(mode, navigateur(base, temporaire));
+  quitterPartage(mode, temporaire);
+  remplacerSaisies(mode, saisies, base);
 }
