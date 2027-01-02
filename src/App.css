@@ -23,6 +23,9 @@
   --pos: #16794a;
   --neg: #c0392f;
   --warn: #a85a06;
+  /* Violet réservé aux liens partagés : bandeau et étiquette « Simulation reçue », nulle part ailleurs */
+  --partage: #6b3fd4;
+  --partage-texte: #4b2aa8;
   --shadow: 0 1px 3px rgba(15, 26, 46, 0.06);
   --font: 'DM Sans Variable', system-ui, sans-serif;
   --font-display: 'Space Grotesk Variable', 'DM Sans Variable', sans-serif;
@@ -49,6 +52,8 @@
   --pos: #4cc98a;
   --neg: #f08479;
   --warn: #f0a35a;
+  --partage: #7c5ce6;
+  --partage-texte: #4b2aa8;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   color-scheme: dark;
 }
@@ -405,6 +410,96 @@ button.lien { background: none; border: 0; padding: 0; font: inherit; font-size:
 .partager-actions .btn-secondaire { min-height: 44px; padding: 0 1.25rem; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.94rem; font-weight: 600; cursor: pointer; }
 .partager .btn-principal { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 1.1rem; border: none; border-radius: 10px; background: var(--accent-fill); color: #fff; font: inherit; font-size: 0.9rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .partager .btn-principal:hover { filter: brightness(1.08); }
+.simulations { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); font-size: 0.875rem; }
+.simulations-entete { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 0.75rem 0.75rem 1rem; }
+.simulations-titre { flex: 1; min-width: 0; }
+.simulations h2 { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; color: var(--ink); }
+.simulations h2 span { color: var(--muted); font-weight: 500; }
+/* La ligne d'état : ce qui est affiché, modifié ou non enregistré, même liste repliée */
+.simulations-etat { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.1rem; font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.simulations-etat::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 999px; background: var(--border-strong); }
+.simulations-etat.ok::before { background: var(--pos); }
+.simulations-etat.attention::before { background: var(--warn); }
+.simulations button { min-height: 44px; font: inherit; cursor: pointer; }
+.simulations .btn-contour, .bandeau-partage .btn-contour { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink); font-weight: 600; white-space: nowrap; }
+.simulations .btn-contour:hover, .bandeau-partage .btn-contour:hover { background: var(--fill); }
+.simulations .btn-plein, .bandeau-partage .btn-plein { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0 1.1rem; border-radius: 999px; border: none; background: var(--accent-fill); color: #fff; font-weight: 600; }
+.simulations .btn-plein:hover, .bandeau-partage .btn-plein:hover { filter: brightness(1.08); }
+.simulations .btn-lien, .bandeau-partage .btn-lien { padding: 0 0.25rem; border: none; background: none; color: var(--accent); font-weight: 600; }
+.simulations-boutons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.simulations-icone { flex: none; width: 44px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 10px; background: none; color: var(--muted); }
+.simulations-icone:hover, .simulations-icone[aria-expanded="true"] { background: var(--fill); color: var(--ink); }
+.simulations-deplier { display: none; }
+.simulations-bloc, .simulations-vide { padding: 0.75rem 1rem; border-top: 1px solid var(--border); }
+.simulations-vide { color: var(--ink-2); }
+.simulations-modifiee { background: var(--surface-alt); color: var(--ink-2); }
+.simulations-modifiee p { margin-bottom: 0.5rem; }
+.simulations-modifiee strong, .simulations-confirme strong, .bandeau-partage strong { color: var(--ink); }
+.simulations-formulaire { display: flex; flex-direction: column; gap: 0.35rem; }
+.simulations-formulaire label { font-size: 0.82rem; font-weight: 500; color: var(--ink-2); }
+.simulations-formulaire input { min-height: 44px; padding: 0 0.75rem; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+.simulations-formulaire input:focus { border-color: var(--accent); background: var(--surface); }
+.simulations-aide { font-size: 0.75rem; color: var(--muted); }
+.simulations-alerte { font-size: 0.75rem; color: var(--warn); }
+.simulations ul { list-style: none; margin: 0; padding: 0; }
+.simulations li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; padding: 0.25rem 0.25rem 0.25rem 1rem; border-top: 1px solid var(--border); }
+.simulations li.courante { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.simulations li > form, .simulations li > .simulations-confirme { flex: 1 1 100%; padding: 0.5rem 0.75rem 0.5rem 0; }
+.simulations-ouvrir { flex: 1; min-width: 0; padding: 0.3rem 0; border: none; background: none; text-align: left; }
+.simulations-ouvrir[aria-current] { cursor: default; }
+.simulations-nom { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.94rem; font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
+.simulations-ouvrir[aria-current] .simulations-nom, .simulations li.courante .simulations-nom { color: var(--ink); }
+.simulations-resume { display: block; font-size: 0.8rem; color: var(--muted); }
+.badge-affichee, .badge-modifiee { padding: 0 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; line-height: 1.6; }
+.badge-affichee { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--accent); }
+.badge-modifiee { border: 1px dashed var(--warn); color: var(--warn); }
+.simulations-plus { position: relative; }
+.simulations-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 13rem; padding: 0.35rem 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgb(15 23 42 / 0.18); }
+.simulations-menu button { display: flex; align-items: center; width: 100%; padding: 0 0.9rem; border: none; background: none; color: var(--ink); text-align: left; }
+.simulations-menu button:hover, .simulations-menu button:focus-visible { background: var(--fill); }
+.simulations-menu hr { margin: 0.35rem 0; border: none; border-top: 1px solid var(--border); }
+.simulations-menu .simulations-danger { color: var(--neg); }
+.simulations-confirme p { margin-bottom: 0.5rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.simulations-note { padding: 0.6rem 1rem 0.75rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--muted); }
+.simulations-message { padding: 0 1rem 0.6rem; font-size: 0.8rem; color: var(--pos); }
+.simulations-message.erreur { color: var(--warn); }
+.simulations-message:empty { display: none; }
+.simulations-toast { display: flex; align-items: center; gap: 0.75rem; margin: 0 0.75rem 0.75rem; padding: 0.25rem 0.25rem 0.25rem 1rem; border-radius: 12px; background: var(--ink); color: var(--surface); }
+.simulations-toast span { flex: 1; overflow-wrap: anywhere; }
+.simulations-toast button { padding: 0 0.9rem; border: none; border-radius: 999px; background: none; color: var(--surface); font-weight: 700; text-decoration: underline; }
+/* Sur mobile, la liste se replie derrière la ligne d'état, et le bouton Enregistrer devient une icône */
+@media (max-width: 639px) {
+  .simulations-deplier { display: inline-flex; }
+  .simulations:not(.deplie) .simulations-corps { display: none; }
+  .simulations-enregistrer { width: 44px; padding: 0 !important; justify-content: center; }
+  .simulations-enregistrer-texte { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+/* Lien partagé : un aplat violet, la seule teinte de la page qui ne soit pas le bleu Tedori ni une alerte */
+.bandeau-partage { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; max-width: calc(1320px - 4rem); width: calc(100% - 4rem); margin: 1.25rem auto 0; padding: 1rem; border-radius: 16px; background: var(--partage); color: #fff; box-shadow: 0 8px 24px color-mix(in srgb, var(--partage) 28%, transparent); font-size: 0.875rem; }
+.bandeau-partage-icone { flex: none; align-self: flex-start; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: rgb(255 255 255 / 0.18); color: #fff; }
+.bandeau-partage-texte { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; color: #fff; }
+.bandeau-partage-titre { font-family: var(--font-display); font-size: 1.06rem; font-weight: 600; line-height: 1.3; color: #fff; }
+.bandeau-partage button { min-height: 44px; font: inherit; cursor: pointer; }
+.bandeau-partage-actions { flex: none; }
+.bandeau-partage .btn-plein { background: #fff; color: var(--partage-texte); }
+.bandeau-partage .btn-plein:hover { filter: none; background: rgb(255 255 255 / 0.9); }
+.bandeau-partage .btn-contour { background: transparent; border-color: rgb(255 255 255 / 0.7); color: #fff; }
+.bandeau-partage .btn-contour:hover { background: rgb(255 255 255 / 0.12); }
+.bandeau-partage .btn-lien { color: #fff; text-decoration: underline; }
+.bandeau-partage :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.bandeau-partage .simulations-formulaire, .bandeau-partage .simulations-confirme { margin-top: 0.6rem; }
+.bandeau-partage .simulations-formulaire label, .bandeau-partage .simulations-confirme p, .bandeau-partage .simulations-aide { color: #fff; }
+.bandeau-partage .simulations-formulaire input { border-color: transparent; background: #fff; color: #0f1a2e; }
+.bandeau-partage .simulations-alerte { color: #fff; font-weight: 600; }
+.bandeau-partage .simulations-message { padding: 0; color: #fff; }
+.bandeau-partage .simulations-message.erreur { color: #fff; font-weight: 600; }
+@media (max-width: 959px) { .bandeau-partage { width: calc(100% - 2rem); } .bandeau-partage-actions { flex: 1 1 100%; } }
+@media (max-width: 639px) { .bandeau-partage-suite { display: none; } }
+/* Dans la barre collée du mobile, l'étiquette reste sur la ligne de « Meilleur choix » */
+.synthese-mini .synthese-lbl:has(.etiquette-partage) { display: flex; flex-wrap: wrap; align-items: center; row-gap: 0.15rem; }
+.synthese-mini .etiquette-partage { margin-left: 0.45rem; }
+/* « Simulation reçue » : la même teinte, à côté du résultat, pour que le rappel reste à l'écran */
+.etiquette-partage { display: inline-flex; align-items: center; gap: 0.3rem; margin-left: 0.4rem; padding: 0.05rem 0.55rem; border-radius: 999px; background: var(--partage); color: #fff; font-family: var(--font-sans); font-size: 0.7rem; font-weight: 600; letter-spacing: 0; text-transform: none; vertical-align: middle; white-space: nowrap; }
 .reinitialiser { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; font-size: 0.85rem; color: var(--muted); }
 .reinitialiser p { flex: 1 1 100%; }
 .reinitialiser .btn-discret { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.25rem; border: none; background: none; color: var(--muted); font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; }

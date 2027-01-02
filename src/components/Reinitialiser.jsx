@@ -1,14 +1,16 @@
 // Efface les saisies du mode affiché, après confirmation, puis recharge la page sur ses valeurs de départ.
 import { useState } from "react";
-import { effacerSaisies } from "../lib/storage";
+import { effacerSaisies, estPartagee, retenirCourante } from "../lib/storage";
 import { Icone } from "./Entete.jsx";
 
 export default function Reinitialiser({ mode }) {
   const [confirme, setConfirme] = useState(false);
   const effacer = () => {
-    try { effacerSaisies(mode); } catch { /* stockage indisponible : le rechargement suffit */ }
+    try { effacerSaisies(mode); retenirCourante(mode, null); } catch { /* stockage indisponible : le rechargement suffit */ }
     location.reload();
   };
+  // Sur un lien partagé, il n'y a pas de saisie à soi à effacer : le bandeau propose de revenir à la sienne
+  if (estPartagee(mode)) return null;
 
   return (
     <div className="reinitialiser">

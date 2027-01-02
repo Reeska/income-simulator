@@ -5,7 +5,7 @@ import DetailCalcul from "./DetailCalcul.jsx";
 import { PLAFOND_MICRO, TAUX_PS_PATRI } from "../lib/calculs";
 import { fmt, pctFr } from "../lib/format";
 import { ANNEE_REVENUS, ANNEE_IMPOSITION } from "../lib/bareme2027";
-import { HYPOTHESE_PS0, NoteRemuneration } from "./ui.jsx";
+import { EtiquettePartage, HYPOTHESE_PS0, NoteRemuneration } from "./ui.jsx";
 
 const MOTIFS_TJM = { plafond: `Hors plafond micro (${fmt(PLAFOND_MICRO)})`, inatteignable: "Cible inatteignable" };
 
@@ -29,7 +29,7 @@ export default function EquivalentCdi({ saisie, jours, lien, brut, avantages, ho
   return (
     <section className="panel cdi" aria-labelledby="h-cdi" aria-live="polite">
       <div className="panel-head">
-        <h2 id="h-cdi">TJM équivalent</h2>
+        <h2 id="h-cdi">TJM équivalent <EtiquettePartage mode="salaire" /></h2>
         <p>À net égal après impôt, par statut · barème {ANNEE_IMPOSITION} (revenus {ANNEE_REVENUS})</p>
       </div>
       {!equivalent ? (

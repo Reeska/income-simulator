@@ -15,6 +15,7 @@ import ChoixPuma from "./ChoixPuma.jsx";
 import Pied from "./Pied.jsx";
 import Reinitialiser from "./Reinitialiser.jsx";
 import Partager from "./Partager.jsx";
+import Simulations, { BandeauPartage } from "./Simulations.jsx";
 
 const STORE = stockageSalaire();
 
@@ -55,8 +56,10 @@ export default function PageCdi() {
         action: <Partager mode="salaire" />,
       }} />
 
+      <BandeauPartage mode="salaire" />
       <main className="layout">
         <aside className="side" aria-label="Vos paramètres">
+          <Simulations mode="salaire" />
           <section className="card" aria-labelledby="h-salaire">
             <CardHead icone="activite" numero={1} titre="Votre poste actuel" id="h-salaire">Salaire, temps de travail et avantages</CardHead>
             <div className="card-body">
